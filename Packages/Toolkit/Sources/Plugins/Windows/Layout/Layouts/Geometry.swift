@@ -39,8 +39,15 @@ enum Geometry {
     }
 
     /// 窗口该去哪里。还原与换屏不由它算，返回 nil。
-    static func target(for action: LayoutAction, current: CGRect, on display: Display, settings: LayoutSettings, step: Int = 0) -> CGRect? {
+    static func target(for action: LayoutAction, current: CGRect, on display: Display, settings: LayoutSettings, step: Int = 0, canResize: Bool = true) -> CGRect? {
         let (margin, gap) = spacing(settings, in: display.visible), area = area(of: display.visible, margin: margin)
+        if !canResize {
+            if action.needsResizing { return nil }
+            if action == .leftHalf || action == .rightHalf {
+                let x = action == .leftHalf ? area.minX : area.maxX - current.width
+                return shifted(CGRect(x: x, y: current.minY, width: current.width, height: current.height), into: area)
+            }
+        }
         if let zone = action.zone(isPortrait: display.isPortrait, step: step) { return rect(zone, in: display.visible, margin: margin, gap: gap) }
         switch action {
         case .center: return centered(current.size, at: CGPoint(x: area.midX, y: area.midY), in: area)

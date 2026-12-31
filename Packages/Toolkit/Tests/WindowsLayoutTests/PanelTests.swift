@@ -73,7 +73,7 @@ import ToolkitTestSupport
     /// 对方应用反应慢，第一扇的查询还没回来就又开了几扇：关掉组件时照样等到它。
     @Test(arguments: [[11], [0], [11, 0, 22]]) func 查询没回来就再打开_关掉组件也不残留(_ later: [Int]) async throws {
         let known = [11: Desk.writing, 22: Desk.drawing]
-        let desk = try await Desk(grace: .seconds(30)), stall = DispatchSemaphore(value: 0)
+        let desk = try await Desk(grace: .seconds(30)), stall = Gate()
         desk.windows.state.withLock { $0.stall = stall }
         try await desk.bench.run(LayoutComponent.panel, target: .window(Desk.writing))
         #expect(await eventually { desk.windows.state.withLock { $0.stall == nil } })
@@ -86,7 +86,7 @@ import ToolkitTestSupport
         var isOff = false
         let off = Task { defer { isOff = true }; try await desk.bench.runtime.disable(["windows.layout"]) }
         #expect(await eventually { isOff } == false, "没等它就关完了")
-        stall.signal()
+        stall.open()
         try await off.value
         #expect(desk.bench.ledger.entries().isEmpty && desk.windows.writes.isEmpty)
     }
@@ -187,12 +187,14 @@ import ToolkitTestSupport
         press(model, Key.left, Key.left, Key.left, Key.left, Key.left, Key.left); #expect(model.chosen == .maxHeight)
         #expect(!model.handle(0x00))
     }
-    @Test func 大小固定时三格都走得到() async throws {
+    @Test func 大小固定时贴边与换屏都走得到() async throws {
         let desk = try await Desk()
         desk.displays.displays.append(Desk.tall); desk.windows[Desk.writing].traits.canResize = false
         let (model, _) = try await open(desk)
-        #expect(await eventually { model.state == .sizeFixed } && model.enabled == [.center, .previousDisplay, .nextDisplay])
-        press(model, Key.down); #expect(model.chosen == .center)
+        #expect(await eventually { model.state == .sizeFixed } && model.enabled == [.leftHalf, .rightHalf, .center, .previousDisplay, .nextDisplay])
+        press(model, Key.down); #expect(model.chosen == .leftHalf)
+        press(model, Key.right); #expect(model.chosen == .rightHalf)
+        press(model, Key.right); #expect(model.chosen == .center)
         press(model, Key.down); #expect(model.chosen == .previousDisplay)
         press(model, Key.right); #expect(model.chosen == .nextDisplay)
         press(model, Key.up); #expect(model.chosen == .center)
@@ -429,7 +431,7 @@ import ToolkitTestSupport
             let (page, _) = try await page(desk, on: state == .noWindow ? nil : Desk.writing, wait: state)
             #expect(page.size == CGSize(width: 540, height: 216) && words.allSatisfy(texts(page).contains), "\(state) \(texts(page))")
             #expect(page.find("windows.panel.button")?.label == button, "\(state)")
-            #expect(LayoutAction.allCases.filter { page.find("windows.panel.\($0.rawValue)")?.isEnabled == true } == (state == .sizeFixed ? [.center] : []), "\(state)")
+            #expect(LayoutAction.allCases.filter { page.find("windows.panel.\($0.rawValue)")?.isEnabled == true } == (state == .sizeFixed ? [.leftHalf, .rightHalf, .center] : []), "\(state)")
         }
     }
     @Test func 竖屏上换成竖屏的叫法() async throws {

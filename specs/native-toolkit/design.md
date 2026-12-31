@@ -285,7 +285,7 @@ stateDiagram-v2
 
 - 录入组合时设 `isRecording = true`，全部全局键先撤下，否则按键会先触发业务。录到按键后直接 `bind`：没过检查（被占用、保留键）时录入继续；通过检查则自动结束录入、恢复旧键，再走正常改绑，所以被系统拒绝时旧键仍有效。
 - 锁屏、休眠时调用 `releaseHeld()`，按住的会话按取消处理，不提交内容。
-- 面板内的按键（方向键、回车、⌘K、Esc）不走 `HotkeyCenter`，由各面板的 `keyDown` 处理；输入法组词期间（`NSTextInputClient.hasMarkedText()`）一律先交给输入法。
+- 面板内的按键（方向键、回车、⌘K、Esc）不走 `HotkeyCenter`，由各面板的 `keyDown` 处理；例外是区域截图框选完成前的 Esc，由 `HotkeyCenter.reserveSelectionEscape` 临时接收（CAP-02）；输入法组词期间（`NSTextInputClient.hasMarkedText()`）一律先交给输入法。
 - 「重新核对」（`HotkeyCenter.recheck()`）只重试失败过的绑定，已注册成功的不注销：打开一个只读的面板，不能让能用的键变得不能用。
 - 地球仪键（🌐）用 `KeyDirectory` 的 `Keystroke` 表示，契约的 `KeyCombo` 不加位：全局键注册不了带它的组合，加进契约就可能漏进绑定。
 - 系统快捷键里带地球仪键的项照常列出，不与不带的比较：🌐⌃↓ 与 ⌃↓ 是两个键。

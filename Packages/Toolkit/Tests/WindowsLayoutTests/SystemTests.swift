@@ -11,6 +11,13 @@ import Testing
         #expect(throws: WindowFault.unresponsive) { try AXWindowSystem.check(.cannotComplete) }
         for error in [AXError.invalidUIElement, .attributeUnsupported, .noValue, .failure] { #expect(throws: WindowFault.notFound) { try AXWindowSystem.check(error) } }
     }
+    /// 没等到回应不等于大小固定；对方没有实现这一项才当作不可写，窗口仍能移动。
+    @Test func 能不能改大小_超时不算固定_没实现算固定() throws {
+        #expect(throws: WindowFault.unresponsive) { try AXWindowSystem.isSettable(.cannotComplete, false) }
+        #expect(throws: WindowFault.untrusted) { try AXWindowSystem.isSettable(.apiDisabled, false) }
+        for error in [AXError.attributeUnsupported, .noValue, .notImplemented, .failure] { #expect(try !AXWindowSystem.isSettable(error, true)) }
+        #expect(try AXWindowSystem.isSettable(.success, true) && !AXWindowSystem.isSettable(.success, false))
+    }
     @Test func 坐标与尺寸来回换算_类型不对给空() throws {
         let point = CGPoint(x: -120, y: 33.5), size = CGSize(width: 708, height: 854)
         let packedPoint = try #require(AXWindowSystem.value(point)), packedSize = try #require(AXWindowSystem.value(size))

@@ -12,7 +12,8 @@ extension Registration {
                   window.attachedSheet == nil, let number = UInt32(exactly: window.windowNumber), number > 0 else { return nil }
             return (number, [CGRect(x: 0, y: 0, width: SidebarView.width, height: window.frame.height)])
         }
-        let center = SelectionCenter(capture: capture, curtain: app.curtain, events: app.systemEvents, liveSession: { [weak app] in app?.liveOccupancy() })
+        let center = SelectionCenter(capture: capture, curtain: app.curtain, events: app.systemEvents,
+                                     reserveEscape: app.hotkeys.reserveSelectionEscape, liveSession: { [weak app] in app?.liveOccupancy() })
         app.capabilities.register(.selection) { center.service(for: $0) }
         app.capabilities.register(.selectionAccessory) { center.accessories(for: $0) }
     })

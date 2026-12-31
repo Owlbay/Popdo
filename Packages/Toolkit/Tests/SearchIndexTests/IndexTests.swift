@@ -10,6 +10,41 @@ import ToolkitTestSupport
     let bench = IndexBench(), work = "/资料/工作"
     var world: World { bench.world }
 
+    @Test func 较晚出现的整词在索引截断前仍能挤进名额() async throws {
+        for name in ["cart.md", "part.md", "start.md", "z art notes.md"] { world.make(work + "/" + name) }
+        bench.add(work)
+        #expect(await bench.settled())
+        let result = try await bench.query("art", limit: 1)
+        #expect(result.hits.map(\.name) == ["z art notes.md"])
+        #expect(result.counts[.files] == SearchCount(value: 1, isExact: false))
+        await bench.index.shutdown()
+    }
+
+    @Test func 名称完全相同时_截断留下层级浅的_与合并后的次序一致() async throws {
+        world.make(work + "/Plan.md"); world.make(work + "/旧/归档/Plan.md")   // 后建的较新
+        bench.add(work)
+        #expect(await bench.settled())
+        #expect(try await bench.query("plan", limit: 1).hits.map(\.path) == [work + "/Plan.md"])
+        await bench.index.shutdown()
+    }
+
+    @Test func 名称过滤在名额用满前生效_指定后缀可以找回() async throws {
+        for path in ["build-A/Plan.log", "build-B/Plan.o", "build-C/Plan.swiftmodule", "Plan-notes.md"] {
+            world.make(work + "/" + path)
+        }
+        bench.add(work)
+        #expect(await bench.settled())
+        var query = FileQuery.parse("plan")
+        query.hideGeneratedFiles()
+        let answer = try await bench.index.query(query, limit: 1)
+        #expect(answer.hits.map(\.name) == ["Plan-notes.md"])
+        #expect(answer.counts[.files] == SearchCount(value: 1, isExact: true))
+        var logs = FileQuery.parse("plan ext:log")
+        logs.hideGeneratedFiles()
+        #expect(try await bench.index.query(logs, limit: 1).hits.map(\.name) == ["Plan.log"])
+        await bench.index.shutdown()
+    }
+
     @Test func 名称_拼音_目录线索_后缀_排除都查得到_级别与共用规则一致() async throws {
         for path in ["合同/2026/租赁合同.pdf", "合同/2026/报价.xlsx", "设计/图标.png", "合同.md", "Contract.PDF", "合同/旧/租赁合同 草稿.pdf"] { world.make(work + "/" + path) }
         bench.add(work, "工作目录")

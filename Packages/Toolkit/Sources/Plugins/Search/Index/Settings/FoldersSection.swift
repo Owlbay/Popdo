@@ -188,16 +188,17 @@ enum FolderText {
         bytes < 1_000_000 ? "\(max(0.1, (Double(bytes) / 100_000).rounded() / 10)) MB" : Words.size(bytes)
     }
     /// 「今天 9:20」「昨天 21:05」「12月20日」，不是今年的带年份。
-    static func time(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+    /// `locale` 只有测试才传。
+    static func time(_ date: Date, now: Date = .now, calendar: Calendar = .current, locale: Locale = Words.locale) -> String {
         func text(_ style: Date.FormatStyle) -> String {
             var style = style
             style.calendar = calendar; style.timeZone = calendar.timeZone
-            return Words.date(date, style)
+            return Words.date(date, style, locale: locale)
         }
         var time: String {
             let parts = calendar.dateComponents([.hour, .minute], from: date), minute = parts.minute!
             // 24 小时制照原来的写法不补零，系统的写法是「09:20」。
-            return [.zeroToTwentyThree, .oneToTwentyFour].contains(Words.locale.hourCycle) ? "\(parts.hour!):\(minute < 10 ? "0" : "")\(minute)" : text(.dateTime.hour().minute())
+            return [.zeroToTwentyThree, .oneToTwentyFour].contains(locale.hourCycle) ? "\(parts.hour!):\(minute < 10 ? "0" : "")\(minute)" : text(.dateTime.hour().minute())
         }
         if calendar.isDate(date, inSameDayAs: now) { return tr("今天 \(time)") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return tr("昨天 \(time)") }

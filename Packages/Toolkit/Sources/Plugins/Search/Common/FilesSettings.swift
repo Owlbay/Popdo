@@ -4,6 +4,19 @@ import Words
 
 /// `search.files` 的偏好。写法只有一种：`edit` 里先读最新的，改一个字段，当场存，谁也不拿旧值整份覆盖。
 public struct FilesSettings: OpenCounting, Sendable {
+    public enum Source: String, Sendable { case mixed, indexFirst, indexOnly }
+    // 旧版没有来源偏好，沿用原来的两路并查。未知的选项也不影响已有的目录清单。
+    private var sourceID: String?
+    public var source: Source {
+        get { sourceID.flatMap(Source.init) ?? .mixed }
+        set { sourceID = newValue == .mixed ? nil : newValue.rawValue }
+    }
+    private var includesGenerated: Bool?
+    public var hidesGenerated: Bool {
+        get { includesGenerated != true }
+        set { includesGenerated = newValue ? nil : true }
+    }
+
     /// 同时查正文。面板输入行的「正文」改的也是它。
     public var searchesContent = false
     public var excludes = ExcludeRule.defaults

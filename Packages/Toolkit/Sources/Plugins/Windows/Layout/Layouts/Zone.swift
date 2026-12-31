@@ -31,8 +31,10 @@ enum LayoutAction: String, CaseIterable, Sendable {
         }
     }
     var isHalf: Bool { [.leftHalf, .rightHalf, .topHalf, .bottomHalf].contains(self) }
-    /// 大小固定的窗口只能做不改大小的动作（WIN-04）。还原按记录来，换屏能不改就不改。
-    var needsResizing: Bool { ![.center, .restore, .previousDisplay, .nextDisplay].contains(self) }
+    /// 去处只由所在的屏或还原记录决定，与窗口此刻的大小、位置无关。
+    var ignoresCurrentFrame: Bool { self == .restore || zone(isPortrait: false) != nil }
+    /// 大小固定时，左右分屏退为只移动到对应边缘；还原和换屏仍保留原尺寸。
+    var needsResizing: Bool { ![.leftHalf, .rightHalf, .center, .restore, .previousDisplay, .nextDisplay].contains(self) }
 
     func title(isPortrait: Bool = false) -> String { label(isPortrait: isPortrait).text }
     /// 名称，另带其他界面语言的，供搜索。

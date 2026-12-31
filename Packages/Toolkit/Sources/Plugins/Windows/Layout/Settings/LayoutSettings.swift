@@ -15,6 +15,7 @@ struct LayoutSettings: Codable, Equatable, Sendable {
     var zones: [String: String] = [:]
     var seamSnap = false
     var cycleSizes = false
+    var smoothMovement = true
     /// 用户填的值，单位是点。用的时候按目标屏截断，见 `Geometry.spacing`。
     var screenMargin = 0, windowGap = 0
     var excluded: [ExcludedApp] = []
@@ -27,7 +28,7 @@ struct LayoutSettings: Codable, Equatable, Sendable {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         func read<V: Decodable>(_ key: CodingKeys, _ value: inout V) { if let found = try? box.decode(V.self, forKey: key) { value = found } }
         read(.snap, &snap); read(.lastSnap, &lastSnap); read(.snapModifier, &snapModifier); read(.zones, &zones); read(.seamSnap, &seamSnap)
-        read(.cycleSizes, &cycleSizes); read(.screenMargin, &screenMargin); read(.windowGap, &windowGap)
+        read(.cycleSizes, &cycleSizes); read(.smoothMovement, &smoothMovement); read(.screenMargin, &screenMargin); read(.windowGap, &windowGap)
         read(.excluded, &excluded); read(.didSetUpKeys, &didSetUpKeys)
         screenMargin = max(0, screenMargin); windowGap = max(0, windowGap)
     }

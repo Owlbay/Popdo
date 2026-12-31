@@ -113,7 +113,7 @@ import Words
         if let window, let frame, state == .ready || state == .sizeFixed {
             enabled = Set(LayoutAction.allCases.filter {
                 if $0.displayStep != nil { return hasNeighbor }
-                if $0 == .restore { return state == .ready && engine.canRestore(window, at: frame) }
+                if $0 == .restore { return engine.canRestore(window, at: frame) }
                 return state == .ready || !$0.needsResizing
             })
         }
@@ -130,7 +130,7 @@ import Words
         let system = environment.windows, displays = environment.displays.layout(), owner = owner, earlier = probe
         probe = Task { [weak self] in
             await earlier?.value
-            let found = try? await owner.run(tr("查看窗口"), work: { Targeting.ask(system, window, displays: displays) }, commit: { $0 })
+            let found = try? await owner.run(tr("查看窗口"), work: { await Targeting.ask(system, window, displays: displays) }, commit: { $0 })
             guard let self, let found else { return }
             verdict = found
             refresh()

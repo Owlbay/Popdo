@@ -75,7 +75,7 @@ private let layout = "Packages/Toolkit/Sources/Plugins/Windows/Layout"
             try await desk.bench.run(LayoutComponent.panel, target: one.state == .noWindow ? nil : .window(Desk.writing))
             let model = try #require(desk.component.panel)
             #expect(await eventually { model.state == one.state })
-            // 选中名字最长的一格：头部最挤。固定大小的只有「居中」能选。
+            // 选中名字最长的一格：头部最挤。固定大小时用「居中」。
             if one.state == .ready { model.hover(.lastTwoThirds, true) } else if one.state == .sizeFixed { model.hover(.center, true) }
             try draw("面板\(one.name)") { Offscreen.host(PanelView(model: model).background(.page)) }
             model.close()

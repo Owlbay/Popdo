@@ -11,6 +11,7 @@ public struct LayoutSettingsView: View {
     }
     @State private var model: LayoutSettingsModel
     @State private var tab: Tab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.revealAnchor) private var anchor
 
     public init(context: SettingsContext) { self.init(context: context, environment: (try? context.service(.layoutEnvironment)) ?? .system) }
@@ -23,7 +24,7 @@ public struct LayoutSettingsView: View {
             Picker(tr("窗口设置"), selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.title) } }
                 .pickerStyle(.segmented).labelsHidden().controlSize(.large).fixedSize().accessibilityIdentifier("windows.tabs")
             switch tab {
-            case .layout: LayoutTab(model: model)
+            case .layout: LayoutTab(model: model, reduceMotion: reduceMotion)
             case .snap: SnapTab(model: model)
             case .excluded: ExcludedTab(model: model)
             }

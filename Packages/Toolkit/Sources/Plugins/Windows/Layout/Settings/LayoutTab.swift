@@ -6,6 +6,7 @@ import Words
 /// 「布局」：每个动作的示意图与键帽，下面是循环与间距。
 struct LayoutTab: View {
     let model: LayoutSettingsModel
+    var reduceMotion = false
     /// 格子里的名称。测试换成别的语言来量。
     var title: (LayoutAction) -> String = { $0.title() }
     @State private var gridWidth: CGFloat = 0
@@ -39,6 +40,10 @@ struct LayoutTab: View {
                 if model.isKeysOn { SettingsRow(.item, tr("布局面板")) { ShortcutCap(action: LayoutComponent.panel.rawValue) }.placed(LayoutComponent.panel, anchor) }
             }
             CardGroup {
+                SettingsRow(.item, tr("平滑移动窗口")) {
+                    Toggle(tr("平滑移动窗口"), isOn: Binding { !reduceMotion && model.settings.smoothMovement } set: { isOn in model.update { $0.smoothMovement = isOn } })
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(reduceMotion).accessibilityIdentifier("windows.smooth")
+                }
                 SettingsRow(.item, tr("连按切换大小")) {
                     Toggle(tr("连按切换大小"), isOn: Binding { model.settings.cycleSizes } set: { isOn in model.update { $0.cycleSizes = isOn } })
                         .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityIdentifier("windows.cycle")

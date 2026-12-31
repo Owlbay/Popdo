@@ -114,7 +114,7 @@ private struct RootRow {
 /// 一次查询。条件里能写成 SQL 的都写进去，要看上级目录的留给够格上榜的那几百个。
 private struct Scan {
     /// 先后照它，名额也照它给。`reworded` 是 1 的换成同义词才对上，排在照原字对上的后面，次序与 `FileMerge` 一致。
-    private typealias Rank = (level: Int64, reworded: Int64, length: Int64, modified: Int64)
+    private typealias Rank = (level: Int, reworded: Int64, length: Int64, modified: Int64, match: FileWord.Match, depth: Int)
     private struct Candidate { var rank: Rank, id: Int64, name: String, path: String, kind: Int64, size: Int64, inode: UInt64, root: UUID }
     /// 一个目录：在哪里、归哪个根目录、对上了几条线索。
     private struct Folder {
@@ -124,6 +124,7 @@ private struct Scan {
         var clues = 0, isInPlace = false
     }
     private let query: FileQuery, isByTime, isSkipped: Bool, limit: Int, roots: [RootView], database: Database, matcher: FileMatcher, titles: [String: [String]]
+    private let word: FileWord?
     private var tops: [Int64: [Int]] = [:], place: Int64?
     /// 限定的目录现在在哪里。
     private let placePath: String?
@@ -143,7 +144,7 @@ private struct Scan {
     var links: [FileHit] { hits(boards[2].best) }
     private func hits(_ found: [Candidate]) -> [FileHit] {
         found.sorted { isBetter($0.rank, $0.name, than: $1) }.map { found in
-            FileHit(path: found.path, kind: Self.kind(found.kind), level: Int(found.rank.level), isReworded: found.rank.reworded != 0,
+            FileHit(path: found.path, kind: Self.kind(found.kind), level: found.rank.level, isReworded: found.rank.reworded != 0,
                     modified: Self.date(found.rank.modified), size: Self.kind(found.kind) == .folder ? nil : found.size, root: found.root, inode: found.inode)
         }
     }
@@ -153,6 +154,7 @@ private struct Scan {
     }
 
     init(_ query: FileQuery, now: Date, isSkipped: Bool, limit: Int, roots: [RootView], database: Database) throws {
+        word = FileWord(query)
         self.query = query; isByTime = query.isByTime; self.isSkipped = isSkipped; self.limit = limit; self.roots = roots; self.database = database
         matcher = FileMatcher(query, now: now)
         titles = Dictionary(roots.compactMap { root in root.display.hidesResults ? nil : root.path.map { ($0, FolderNames.others(root.title, at: $0)) } }, uniquingKeysWith: { first, _ in first })
@@ -222,10 +224,18 @@ private struct Scan {
             let kind = row.int(5), modified = row.int(4)
             // 命中很多时，排不到末位的普通文件不再取名、分类或访问榜单。同一时间改的仍要比名称。
             if kind == Schema.Kind.file, isByTime, let floor, modified < floor.modified { return true }
-            let rank: Rank = (row.int(2), row.int(10), row.int(3), modified)
+            var rank: Rank = (Int(row.int(2)), row.int(10), row.int(3), modified, .ordinary, 0)
+            // 先假设是整词，仍排不进榜的就不用把名称读回 Swift。
+            if let word, rank.reworded == 0, rank.level == 1 || rank.level == 3 {
+                rank.match = .whole
+                if kind == Schema.Kind.file, let floor, !Self.ranksBefore(rank, floor) { return true }
+                rank.match = word.match(row.text(8), level: rank.level)
+            }
             if kind == Schema.Kind.file, !isByTime, let floor, !Self.ranksBefore(rank, floor) { return true }
             let isFolder = isSkipped || kind == Schema.Kind.folder && !Packages.contains(row.text(8)), isLink = query.category == .folders && kind == Schema.Kind.link, board = isFolder ? 0 : isLink ? 2 : 1
             if let category = query.category, (category == .folders) != isFolder, !isLink { return true }
+            // 名称相同的看在第几层，要先走一遍上级：上面照最浅的算仍排不进的已经去掉了。限定了目录时不看，与 `FileRelevance` 一致。
+            if rank.level == 0, query.place == nil, let path = try spot(row.int(0), parent: row.int(1), row.text(8))?.1 { rank.depth = path.utf8.count { $0 == UInt8(ascii: "/") } }
             let isGood = boards[board].best.count < limit || isBetter(rank, row.text(8), than: boards[board].best[limit - 1])
             if !isGood {
                 boards[board].isCut = true
@@ -237,9 +247,12 @@ private struct Scan {
     }
     private static func date(_ modified: Int64) -> Date { Date(timeIntervalSince1970: Double(modified) / 1_000_000) }
     private static func ranksBefore(_ new: Rank, _ old: Rank) -> Bool {
-        if new.level != old.level { return new.level < old.level }
+        let a = new.match.level(new.level), b = old.match.level(old.level)
+        if a != b { return a < b }
         if new.reworded != old.reworded { return new.reworded < old.reworded }
+        if new.match != old.match { return new.match.rawValue < old.match.rawValue }
         if new.length != old.length { return new.length < old.length }
+        if new.depth != old.depth { return new.depth < old.depth }
         return new.modified > old.modified
     }
     private func isBetter(_ new: Rank, _ name: @autoclosure () -> String, than old: Candidate) -> Bool {
