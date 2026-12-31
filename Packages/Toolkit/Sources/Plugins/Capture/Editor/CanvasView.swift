@@ -76,7 +76,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
         let scale = (window?.backingScaleFactor ?? 2) / point
         // 底图已释放（窗口正在关闭）时什么也不画。
         guard let image = try? canvas.backdrop.level(for: scale) else { return }
-        let painter = Painter(size: canvas.backdrop.size, image: image, interpolation: scale > 1 ? .none : .medium, pixelated: canvas.pixelated)
+        // 一比一时也不平滑：水印里的表情等位图字会被多抹一遍，与导出的不一样。
+        let painter = Painter(size: canvas.backdrop.size, image: image, interpolation: scale >= 1 ? .none : .medium, pixelated: canvas.pixelated)
         painter.draw(canvas.shown, omitting: canvas.typing?.id, in: context)
         if let ghost {
             context.saveGState()
