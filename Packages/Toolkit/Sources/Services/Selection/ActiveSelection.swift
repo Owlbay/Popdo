@@ -11,6 +11,11 @@ import Words
     fileprivate var candidates: [WindowCandidate]
     let panel: OverlayPanel
     var view: OverlayView { panel.overlay }
+    /// 程序坞和菜单栏不在候选清单里，指向它们时不能穿透到后面的窗口。
+    fileprivate func window(at point: CGPoint) -> WindowCandidate? {
+        guard screen.windowArea.contains(point) else { return nil }
+        return candidates.first { $0.frame.contains(point) }
+    }
     /// 系统设置里写的显示器名。
     let name: String?
     init(screen: SelectionScreen, frame: HeldFrame, candidates: [WindowCandidate], isUnseen: Bool) {
@@ -309,13 +314,13 @@ import Words
     private func hover() {
         if options.catches { return reach() }
         guard options.mode == .window else { return }
-        hovered = spot.stage.candidates.first { $0.frame.contains(spot.point) }.map { (spot.stage, $0) }
+        hovered = spot.stage.window(at: spot.point).map { (spot.stage, $0) }
         isKeyboardHover = false
     }
     /// 圈出指针下的东西。窗口清单与画面同时取得，当场就有；控件要问对方应用，稍后才到。
     private func reach() {
         let (stage, point) = spot
-        guard choice == nil, drag == nil, let window = stage.candidates.first(where: { $0.frame.contains(point) }) else { caught = nil; return }
+        guard choice == nil, drag == nil, let window = stage.window(at: point) else { caught = nil; return }
         let same = caught?.stage === stage && caught?.window == window
         if same, let caught, caught.isPinned, caught.rect.contains(point) { return }
         if !window.regions.isEmpty { caught = levels(window.regions, in: window); return }
