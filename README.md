@@ -76,6 +76,10 @@ Popdo 只待在菜单栏，没有程序坞图标。
 
 其他问题到 [Issues](https://github.com/Owlbay/Popdo/issues) 反馈。
 
+## 给 Agent 使用
+
+[本机 MCP](scripts/mcp/README.md) 让 Codex 等客户端直接查文件名、查看索引状态和搜索设置、识别本地图片里的文字。启用目录管理后，还能添加、暂停、移除目录和排除指定的子目录。无需操作键盘或鼠标。
+
 ## 开发
 
 需要 Xcode 27.3，不需要开发者账号。

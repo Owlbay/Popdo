@@ -39,6 +39,7 @@
 | [公式模型用到时才下载](../specs/formula-model-download/spec.md) | 询问、下载、核对与存放 |
 | [鼠标](../specs/mouse-scroll/spec.md) | 反转方向与平滑滚动，[真机试验记录](../specs/mouse-scroll/trial.md) |
 | [常用短语](../specs/phrases/spec.md) | 存下常打的文字，在搜索面板里找到就复制 |
+| [给 Agent 用的本机 MCP](../specs/agent-mcp/spec.md) | 查文件名、取字、管理搜索目录，权限与边界，[安装与工具](../scripts/mcp/README.md) |
 | [关于页与升级](../specs/about-update/spec.md) | 检查、下载、核对、替换与退回 |
 | [改名](../specs/rename-popdo/spec.md) | 从旧名改到 Popdo，与旧数据的搬法 |
 

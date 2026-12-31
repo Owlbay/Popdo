@@ -32,23 +32,24 @@
       }
     },
     "%@，%@" : {
+      "comment" : "两个状态连着写",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@，%2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@, %2$@"
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@，%2$@"
+          }
         }
-      },
-      "comment" : "两个状态连着写"
+      }
     },
     "%@，可能过期" : {
+      "comment" : "占位是「1,200 项」",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -56,10 +57,10 @@
             "value" : "%@, may be outdated"
           }
         }
-      },
-      "comment" : "占位是「1,200 项」"
+      }
     },
     "%@：没有权限" : {
+      "comment" : "占位是文件夹位置",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -67,10 +68,10 @@
             "value" : "%@: no permission"
           }
         }
-      },
-      "comment" : "占位是文件夹位置"
+      }
     },
     "%@：磁盘出错" : {
+      "comment" : "占位是文件夹位置",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -78,10 +79,10 @@
             "value" : "%@: disk error"
           }
         }
-      },
-      "comment" : "占位是文件夹位置"
+      }
     },
     "%@：系统没允许" : {
+      "comment" : "占位是文件夹位置",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -89,8 +90,7 @@
             "value" : "%@: not allowed by macOS"
           }
         }
-      },
-      "comment" : "占位是文件夹位置"
+      }
     },
     "%@等 %lld 个" : {
       "comment" : "前三个带引号的目录名，目录的总个数，至少 4",
@@ -132,6 +132,7 @@
       }
     },
     "%@读不了" : {
+      "comment" : "占位是带引号的名称，可能有几个",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -139,17 +140,11 @@
             "value" : "Can’t read %@"
           }
         }
-      },
-      "comment" : "占位是带引号的名称，可能有几个"
+      }
     },
     "%lld / %lld 项" : {
+      "comment" : "扫描进度：已扫，估计总数",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld / %2$lld 项"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
@@ -197,9 +192,14 @@
               }
             }
           }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld / %2$lld 项"
+          }
         }
-      },
-      "comment" : "扫描进度：已扫，估计总数"
+      }
     },
     "%lld 个文件夹读不了" : {
       "localizations" : {
@@ -249,16 +249,16 @@
       "comment" : "「添加目录」里选哪一个文件夹",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "目录"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Folder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "目录"
           }
         }
       }
@@ -273,7 +273,28 @@
         }
       }
     },
+    "不允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Allow"
+          }
+        }
+      }
+    },
+    "不再排除这个文件夹？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop excluding this folder?"
+          }
+        }
+      }
+    },
     "不查找" : {
+      "comment" : "「不查找」一组的名称，也是结果上的标签",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -281,8 +302,7 @@
             "value" : "Excluded"
           }
         }
-      },
-      "comment" : "「不查找」一组的名称，也是结果上的标签"
+      }
     },
     "今天 %@" : {
       "localizations" : {
@@ -304,6 +324,38 @@
         }
       }
     },
+    "允许" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "允许后，它能查到里面的文件名，也能识别里面图片的文字。%lld 秒内没有选择就不更改。" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "If you allow this, the tool can search file names in this folder and read text in its images. If you don’t choose within %lld second, nothing changes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "If you allow this, the tool can search file names in this folder and read text in its images. If you don’t choose within %lld seconds, nothing changes."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "关闭" : {
       "localizations" : {
         "en" : {
@@ -315,6 +367,7 @@
       }
     },
     "其他…" : {
+      "comment" : "菜单末尾：打开选文件夹的窗口",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -322,8 +375,7 @@
             "value" : "Other…"
           }
         }
-      },
-      "comment" : "菜单末尾：打开选文件夹的窗口"
+      }
     },
     "删除它的索引，文件不受影响。" : {
       "localizations" : {
@@ -336,6 +388,7 @@
       }
     },
     "删除它的索引，文件不受影响。%@单独添加过，继续保留。" : {
+      "comment" : "占位是带引号的目录名，可能有几个",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -343,8 +396,7 @@
             "value" : "This deletes its index. Your files aren’t affected. Folders added separately will stay: %@."
           }
         }
-      },
-      "comment" : "占位是带引号的目录名，可能有几个"
+      }
     },
     "刷新" : {
       "localizations" : {
@@ -403,6 +455,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "外部工具请求恢复查找\n%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An external tool is asking to include this folder in searches again:\n%@"
+          }
+        }
+      }
+    },
+    "外部工具请求把\n%@\n改到\n%@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "外部工具请求把\n%1$@\n改到\n%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An external tool is asking to change\n%1$@\nto\n%2$@"
+          }
+        }
+      }
+    },
+    "外部工具请求添加\n%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An external tool is asking to add this folder:\n%@"
           }
         }
       }
@@ -488,6 +576,16 @@
         }
       }
     },
+    "更改搜索目录的位置？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change this search folder’s location?"
+          }
+        }
+      }
+    },
     "有文件夹读不了" : {
       "localizations" : {
         "en" : {
@@ -569,6 +667,7 @@
       }
     },
     "没有选" : {
+      "comment" : "旁白：还没选目录",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -576,8 +675,7 @@
             "value" : "None chosen"
           }
         }
-      },
-      "comment" : "旁白：还没选目录"
+      }
     },
     "添加并扫描" : {
       "localizations" : {
@@ -585,6 +683,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add and Scan"
+          }
+        }
+      }
+    },
+    "添加搜索目录？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add this search folder?"
           }
         }
       }

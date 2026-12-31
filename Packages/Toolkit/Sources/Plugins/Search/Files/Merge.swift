@@ -297,3 +297,8 @@ struct FileMerge: Sendable {
         }
     }
 }
+
+/// 只查独立索引时也沿用面板的名称排序，不把打开记录另作候选。
+package func rankedIndexHits(_ hits: [FileHit], query: FileQuery, settings: FilesSettings) -> [FileHit] {
+    FileMerge(hits, pinned: Set(settings.pins.map(\.place.path)), opens: settings.opens.ranks(), isByTime: query.isByTime).sorted()
+}

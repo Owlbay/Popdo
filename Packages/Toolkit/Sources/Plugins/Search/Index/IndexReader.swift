@@ -358,3 +358,85 @@ enum IndexSummary {
         }, uniquingKeysWith: { first, _ in first })
     }
 }
+
+/// 供同一包内的本机工具使用。只读现有库，不启动目录扫描、监听或 Spotlight。
+package struct ReadOnlyIndex: Sendable {
+    private let folder: URL
+    package let roots: [RootStatus]
+
+    /// 都是小写。`bases` 是现在看得到的根目录。
+    private let excluded: [String], bases: [String]
+    package init(folder: URL, records: [RootRecord], excluding paths: [String]) throws {
+        self.folder = folder
+        excluded = paths.map { $0.lowercased() }
+        let volumes = SystemVolumes(), disk = SystemFileTree()
+        let facts = IndexSummary.read(in: folder)
+        if !records.isEmpty, facts.isEmpty { throw CocoaError(.fileReadUnknown) }
+        roots = records.map { record in
+            let fact = facts[record.id], volume = volumes.find(record.volume)
+            let path = volume?.path(of: record.relative)
+            let status: RootStatus.Display
+            if volume?.isLocal != true || path == nil { status = .offline }
+            else if let path, case .missing = disk.look(path) { status = .missing }
+            else if let path, !disk.canEnter(path) { status = .denied }
+            else if record.isPaused { status = .paused }
+            else if fact?.mode == Schema.Mode.rebuilding { status = .rebuilding }
+            else if fact?.mode != Schema.Mode.normal { status = .scanning }
+            else { status = .current }
+            return RootStatus(id: record.id, title: record.title, path: path, display: status, count: fact?.count ?? 0,
+                              bytes: fact?.bytes ?? 0, checkedAt: fact?.checkedAt)
+        }
+        bases = roots.compactMap { $0.display.hidesResults ? nil : $0.path?.lowercased() }
+    }
+
+    private var views: [RootView] {
+        roots.compactMap { root in
+            guard !root.display.hidesResults, let path = root.path else { return nil }
+            return RootView(id: root.id, title: root.title, path: path, display: root.display, isPaused: root.display == .paused, isLocal: true)
+        }
+    }
+
+    package func search(_ query: FileQuery, limit: Int) async throws -> (hits: [FileHit], truncated: Bool) {
+        let reader = IndexReader(folder: folder, disk: SystemFileTree()), flag = StopFlag()
+        return try await withTaskCancellationHandler {
+            var asked = limit
+            while true {
+                let found = try await reader.find(query, limit: asked, in: views, by: flag), hits = found.hits.filter { allows($0.path) }
+                // 排除了的旧行占掉了名额：多要一些再滤，不然排在后面、该给的就没了。
+                let isShort = found.counts.contains { category, count in !count.isExact && hits.count { FileQuery.category(of: $0.name, $0.kind) == category } < limit }
+                if !isShort { return (hits, found.counts.values.contains { !$0.isExact }) }
+                asked *= 4
+            }
+        } onCancel: { flag.raise() }
+    }
+
+    /// 暂停或仍在核对的目录里可能还有旧行，排除路径对工具查询和读图立即生效。
+    /// 与索引同一个规矩：单独添加过的目录，它本身和它的上级不受规则约束。
+    private func allows(_ path: String) -> Bool {
+        guard !excluded.isEmpty else { return true }
+        func isInside(_ path: String, _ folder: String) -> Bool { path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/") }
+        let name = path.lowercased()
+        return bases.contains { base in isInside(name, base) && !excluded.contains { isInside(name, $0) && !isInside(base, $0) } }
+    }
+
+    /// 逐级核对库里的实际名称。文件号在读取时与已经打开的文件描述符比对，不跟随链接。
+    package func fileID(at path: String) throws -> UInt64? {
+        guard allows(path) else { return nil }
+        let roots = views
+        guard let db = try IndexReader.open(in: folder) else { return nil }
+        return try db.snapshot {
+            let tops = try RootRow.tops(of: roots, RootRow.all(in: db), in: db)
+            for (index, entry) in tops {
+                guard let base = roots[index].path else { continue }
+                let prefix = base == "/" ? "/" : base + "/"
+                guard path.hasPrefix(prefix) else { continue }
+                let parts = path.dropFirst(prefix.count).split(separator: "/").map(String.init)
+                guard let id = try db.walk(from: entry, parts) else { continue }
+                return try db.first("select inode from entry where id = ? and kind = ? and tree > 0", .int(id), .int(Schema.Kind.file)) {
+                    UInt64(bitPattern: $0.int(0))
+                }
+            }
+            return nil
+        }
+    }
+}

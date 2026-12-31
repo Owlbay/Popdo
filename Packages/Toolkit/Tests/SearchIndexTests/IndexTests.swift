@@ -191,6 +191,67 @@ import ToolkitTestSupport
         #expect(await bench.until { bench.status(id).display != .current })
         #expect(try await counts(.folders, 10).counts[.folders]?.isExact == false)
     }
+    @Test func 增删排除路径只核对相应父目录_同名目录仍可搜索() async throws {
+        let parent = work + "/文稿", target = parent + "/草稿", other = "/资料/备份"
+        for folder in [target, parent + "/草稿箱", other + "/草稿"] { world.make(folder + "/笔记.txt") }
+        bench.add(work); bench.add(other)
+        #expect(await bench.settled())
+        world.forget()
+        bench.settings.excludes.append(.path(target))
+        bench.index.apply(bench.settings)
+        #expect(await bench.settled())
+        #expect(world.listed == [parent])
+        #expect(Set(try await bench.paths("笔记")) == [parent + "/草稿箱/笔记.txt", other + "/草稿/笔记.txt"])
+        world.forget()
+        bench.settings.excludes.removeLast()
+        bench.index.apply(bench.settings)
+        #expect(await bench.settled())
+        #expect(Set(world.listed) == [parent, target])
+        #expect(try await bench.paths("笔记").count == 3)
+        await bench.index.shutdown()
+    }
+
+    /// 只核对父目录是取巧，漏了就长期不对：随手增删一串规则，每一步都要与全量枚举一致。
+    @Test func 排除路径怎样增删都与全量枚举一致() async throws {
+        world.addDisk("归档", at: "/Volumes/归档")
+        for top in ["/资料", "/Volumes/归档"] {
+            for path in ["工作/甲/乙/丙/一.txt", "工作/甲/乙/二.txt", "工作/甲/三.txt", "工作/Docs/Sub/四.txt", "工作/Cafe\u{301}/里/五.txt", "工作/node_modules/包/六.js",
+                         "工作/程序/Cargo.toml", "工作/程序/target/debug/七.o", "工作/程序/src/八.rs", "工作/甲2/乙/九.txt"] { world.make("\(top)/\(path)") }
+        }
+        let main = bench.add("/资料/工作"), outside = bench.add("/Volumes/归档/工作")
+        bench.add("/资料/工作/甲/乙"); bench.add("/资料/工作/程序/target")
+        #expect(try await bench.matches())
+        let paths = ["甲", "甲/乙", "甲/乙/丙", "Docs", "docs/sub", "DOCS/Sub", "Caf\u{E9}/里", "node_modules/包", "程序/target", "程序/target/debug", "程序/src", "没有/这个"].flatMap { ["/资料/工作/" + $0, "/Volumes/归档/工作/" + $0] }
+            + ["/资料", "/资料/工作", "/别处"]
+        // 固定的伪随机，每次跑的都一样。
+        var seed: UInt64 = 20261231
+        func pick(_ count: Int) -> Int { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Int(seed >> 33) % count }
+        func toggle() {
+            let rule = ExcludeRule.path(paths[pick(paths.count)])
+            if bench.settings.excludes.contains(rule) { bench.settings.excludes.removeAll { $0 == rule } } else { bench.settings.excludes.append(rule) }
+        }
+        for step in 0..<60 {
+            for _ in 0...pick(3) { toggle() }
+            switch pick(5) {
+            // 暂停着、盘不在时改的，继续、接回来以后也要生效。
+            case 0:
+                bench.pause(true, main); await bench.settled(); toggle()
+                bench.index.apply(bench.settings); await bench.settled(); bench.pause(false, main)
+            case 1:
+                world.mount("归档", false); await bench.settled(); toggle()
+                bench.index.apply(bench.settings); await bench.settled()
+                #expect(bench.status(outside).display == .offline)
+                world.mount("归档", true)
+            case 2: await bench.restart()
+            // 上一次还没核对完又改了，正在重建时改也一样。
+            case 3: bench.index.apply(bench.settings); bench.index.rebuild(main); toggle(); bench.index.apply(bench.settings)
+            default: bench.index.apply(bench.settings)
+            }
+            guard try await bench.matches() else { Issue.record("第 \(step) 步：\(bench.settings.excludes)"); break }
+        }
+        await bench.index.shutdown()
+    }
+
     @Test func 不查找的都不收_改了规则跟着变_隐藏标志也认() async throws {
         for path in [".git/config", "node_modules/a.js", "源码/主.swift", "工具.app/Contents/Info.plist", "藏着/里面.txt", "临时.tmp", "云端/没下载.mov", "挂着的盘/别人的.txt"] { world.make(work + "/" + path) }
         world.change(work + "/藏着") { $0.isHidden = true }

@@ -17,6 +17,7 @@ extension OSSignposter {
 /// 正式的偏好、数据目录、权限、全局键、钥匙串、剪贴板与网络只在这一个文件里出现，别处都由参数收下（包测试「正式值」逐个文件核对）。
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, Shell {
     private var lock: InstanceLock?
+    private var folderCommands: Subscription?
     private(set) var composition: Composition?
     private let focus = FocusKeeper()
     private var statusMenu: StatusMenu?
@@ -66,7 +67,9 @@ extension OSSignposter {
             }, save: { UserDefaults.standard.set($0, forKey: Self.languages) }, reopen: { [weak self] in self?.relaunch?.request() }), updates: updates)
         self.composition = composition
         relaunch = Relaunch(.init(
-            quit: { [weak self] in self?.quit() }, prepare: composition.prepareToQuit, withdrawKeys: composition.hotkeys.pauseAll,
+            quit: { [weak self] in self?.quit() }, prepare: composition.prepareToQuit,
+            // 目录命令的端口也是独占的：旧的占着，新的一份就听不到，要等下次重开。
+            withdrawKeys: { [weak self] in self?.folderCommands = nil; return composition.hotkeys.pauseAll() },
             yieldLock: { [weak self] in self?.lock = nil }, open: { await Self.openAgain(Self.updatePlace.app, [Relaunch.argument]) != nil },
             tellFailure: { [focus] in _ = await Prompt.show(PluginCenterDialogs.failure(tr("没有重新打开"), tr("请手动打开。")), focus: focus) }))
         replacer = UpdateReplacer(place: Self.updatePlace, edition: Self.edition, handover: Self.handover, steps: .init(
@@ -88,6 +91,7 @@ extension OSSignposter {
         if let ticket, stage == .awaited, !Self.handover.arrive(ticket) { exit(0) }
         settleUpdate(ticket, hasJustArrived: stage == .awaited, updates)
         composition.launch()
+        folderCommands = composition.listenForFolderCommands(in: Self.dataFolder.deletingLastPathComponent())
         composition.openAtLaunch(settings, atLogin: isAtLogin, reopened: CommandLine.arguments.contains(Relaunch.argument))
         RunLoop.main.perform { OSSignposter.stage.emitEvent("menuReady") }   // 启动回调返回之后，图标才点得开
     }
