@@ -555,7 +555,7 @@ extension 画布窗口 {
             let keys = EditorComponent.manifest.actions.filter { $0.scope == .canvas }, combos = keys.compactMap(\.suggestedKey)
             #expect(Set(combos).count == keys.count && Set(keys.map(\.id)).count == keys.count)
             let command: [UInt16] = [8, 36, 1, 31, 6, 29, 25, 24, 27], arrows: [UInt16] = [123, 124, 125, 126]
-            let expected = command.map { KeyCombo($0, .command) } + [KeyCombo(6, [.command, .shift])] + arrows.flatMap { [KeyCombo($0), KeyCombo($0, .option)] }
+            let expected = command.map { KeyCombo($0, .command) } + [KeyCombo(6, [.command, .shift]), KeyCombo(8, [.command, .option])] + arrows.flatMap { [KeyCombo($0), KeyCombo($0, .option)] }
                 + [51, 36, 53].map { KeyCombo($0) } + Tool.allCases.map { KeyCombo($0.key.code) }
             #expect(Set(combos) == Set(expected))
             #expect(keys.filter(\.isListed).map(\.title) == ["撤销", "重做", "复制", "保存"])          // 固定按键页只列这几个，按这个次序
