@@ -105,13 +105,19 @@ import ToolkitTestSupport
         try await desk.run(.restore)
         #expect(desk.frame() == Desk.home && desk.component.engine.book[Desk.writing] == nil && desk.fakes.notices.visible.isEmpty)
     }
-    @Test func 大小固定的窗口只能居中() async throws {
+    @Test func 大小固定的窗口可贴左右边缘和居中_只改位置() async throws {
         let desk = try await Desk()
         desk.windows[Desk.writing].traits.canResize = false
-        #expect(await desk.failure(.leftHalf) == told("「写作」窗口大小固定"))
+        #expect(await desk.failure(.maximize) == told("「写作」窗口大小固定"))
         #expect(desk.windows.writes.isEmpty && desk.fakes.notices.visible.first?.button == nil)
+        try await desk.run(.leftHalf)
+        #expect(desk.frame() == CGRect(x: 0, y: 100, width: 800, height: 600))
+        try await desk.run(.rightHalf)
+        #expect(desk.frame() == CGRect(x: 640, y: 100, width: 800, height: 600))
+        try await desk.run(.restore)
+        #expect(desk.frame().minX == 0 && desk.frame().size == Desk.home.size)
         try await desk.run(.center)
-        #expect(desk.frame() == CGRect(x: 320, y: 165, width: 800, height: 600) && desk.windows.writes.map(\.resize) == [false])
+        #expect(desk.frame() == CGRect(x: 320, y: 165, width: 800, height: 600) && !desk.windows.writes.contains(where: \.resize))
     }
     @Test func 没有合适的窗口就说清楚_一次也不写() async throws {
         let desk = try await Desk()
@@ -266,20 +272,107 @@ import ToolkitTestSupport
         #expect(desk.frame() == left)
     }
 
+    @Test func 平滑过渡首尾准确_全程不越过目标() {
+        let from = CGRect(x: -1512, y: 24, width: 1512, height: 840)
+        let to = CGRect(x: 500, y: 32, width: 500, height: 832)
+        let frames = (0...280).map { WindowMotion.frame(from: from, to: to, time: Double($0) / 280) }
+        #expect(frames.first == from && frames.last == to)
+        #expect(abs(WindowMotion.progress(40.0 / 280) - 0.073) < 0.001)
+        #expect(zip(frames, frames.dropFirst()).allSatisfy { a, b in
+            a.minX <= b.minX && a.minY <= b.minY && a.maxX <= b.maxX && b.maxY == to.maxY
+        })
+    }
+
+    @Test func 平滑移动中途转向_从实际位置接手_还原不会停在中间帧() async throws {
+        let desk = try await Desk()
+        desk.component.engine.environment.allowsMotion = { true }
+        desk.windows.state.withLock { $0.hold = true }
+        async let first = desk.failure(.leftHalf)
+        #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
+        let halfway = CGRect(x: 33, y: 53, width: 746, height: 780)
+        desk.windows[Desk.writing].traits.frame = halfway
+        async let second = desk.failure(.rightHalf)
+        #expect(await eventually { desk.windows.state.withLock { $0.isStopped } })
+        desk.windows.state.withLock { $0.hold = false }
+        let results = await [first, second]
+        #expect(results == [.cancelled, nil])
+        #expect(desk.windows.state.withLock { $0.animatedFrom } == halfway)
+        #expect(desk.frame().minX == 720 && desk.windows.writes.count == 1)
+        try await desk.run(.restore)
+        #expect(desk.frame() == Desk.home && desk.fakes.notices.shown.isEmpty)
+    }
+
+    /// 动画走到一半时再按一个动作，放行后等两个都结束。
+    private func interrupt(_ first: LayoutAction, with second: LayoutAction, on desk: Desk) async -> [ActionError?] {
+        desk.component.engine.environment.allowsMotion = { true }
+        desk.windows.state.withLock { $0.hold = true; $0.held = 0 }
+        async let one = desk.failure(first)
+        #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
+        async let two = desk.failure(second)
+        for _ in 0..<20 { await Task.yield() }
+        desk.windows.state.withLock { $0.hold = false }
+        return await [one, two]
+    }
+    @Test func 从当前大小推算的动作_等在途动画落位再算() async throws {
+        let desk = try await Desk()
+        #expect(await interrupt(.leftHalf, with: .larger, on: desk) == [nil, nil])
+        let still = try await Desk()
+        try await still.run(.leftHalf); try await still.run(.larger)
+        #expect(desk.frame() == still.frame())
+    }
+    @Test func 换屏途中再按左半屏_放到新屏上() async throws {
+        let desk = try await Desk()
+        desk.plug(desk.main, Desk.tall)
+        #expect(await interrupt(.nextDisplay, with: .leftHalf, on: desk) == [nil, nil])
+        #expect(desk.frame() == CGRect(x: 1440, y: -170, width: 540, height: 1890))
+    }
+    @Test func 大小固定的窗口贴边途中按最大化_照样贴到边() async throws {
+        let desk = try await Desk()
+        desk.windows[Desk.writing].traits.canResize = false
+        #expect(await interrupt(.rightHalf, with: .maximize, on: desk) == [nil, told("「写作」窗口大小固定")])
+        #expect(desk.frame().minX == 640)
+    }
+    /// 转向的那一步又被别的窗口顶掉，这扇就停在半路；之后再排它，仍能还原到第一步前。
+    @Test func 停在半路后先排了别的窗口_还原点仍是第一步前() async throws {
+        let desk = try await Desk()
+        desk.component.engine.environment.allowsMotion = { true }
+        desk.windows.state.withLock { $0.hold = true }
+        async let first = desk.failure(.leftHalf)
+        #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
+        desk.windows[Desk.writing].traits.frame = CGRect(x: 33, y: 53, width: 746, height: 780)
+        async let second = desk.failure(.rightHalf)
+        #expect(await eventually { desk.windows.state.withLock { $0.isStopped } })
+        async let other = desk.failure(.leftHalf, on: Desk.drawing)
+        for _ in 0..<20 { await Task.yield() }
+        desk.windows.state.withLock { $0.hold = false }
+        #expect(await [first, second, other] == [.cancelled, .cancelled, nil])
+        try await desk.run(.rightHalf); try await desk.run(.restore)
+        #expect(desk.frame() == Desk.home)
+    }
+
+    @Test func 系统减少动态效果或用户关掉动画时直接落位() async throws {
+        let desk = try await Desk()
+        try await desk.run(.leftHalf)
+        #expect(desk.windows.state.withLock { $0.animatedFrom } == nil)
+        desk.component.engine.environment.allowsMotion = { true }
+        LayoutSettings.update(in: desk.fakes.vault.preferences("windows.layout", version: 1)) { $0.smoothMovement = false }
+        try await desk.run(.rightHalf)
+        #expect(desk.windows.state.withLock { $0.animatedFrom } == nil && desk.frame().minX == 720)
+    }
+
     // MARK: 排队与停用
 
     /// 正在写的做完，等着的只留最后一个，中间的不真做。
     @Test func 快速连按时顶掉中间那步() async throws {
-        let desk = try await Desk(), hold = DispatchSemaphore(value: 0)
-        desk.windows.state.withLock { $0.hold = hold }
+        let desk = try await Desk()
+        desk.windows.state.withLock { $0.hold = true }
         async let first = desk.failure(.leftHalf)
         #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
         async let second = desk.failure(.topHalf)
         for _ in 0..<20 { await Task.yield() }
         async let third = desk.failure(.rightHalf)
         for _ in 0..<20 { await Task.yield() }
-        desk.windows.state.withLock { $0.hold = nil }
-        hold.signal()
+        desk.windows.state.withLock { $0.hold = false }
         let results = await [first, second, third]
         #expect(results == [nil, .cancelled, nil])
         #expect(desk.windows.writes.map(\.rect.minX) == [0, 720] && desk.frame() == CGRect(x: 720, y: 30, width: 720, height: 870))
@@ -306,14 +399,13 @@ import ToolkitTestSupport
         await #expect(processExitsWith: .success) { do { try await 执行布局().stopsHalfway() } catch { Issue.record("\(error)") } }
     }
     private func stopsHalfway() async throws {
-        let desk = try await Desk(), hold = DispatchSemaphore(value: 0)
-        desk.windows.state.withLock { $0.hold = hold }
+        let desk = try await Desk()
+        desk.windows.state.withLock { $0.hold = true }
         async let running = desk.failure(.leftHalf)
         #expect(await eventually { desk.windows.state.withLock { $0.held } == 1 })
         async let off: Void = desk.bench.runtime.disable(["windows.layout"])
         #expect(await eventually { desk.windows.state.withLock { $0.isStopped } })   // 停用已经叫停了这一次，再放行
-        desk.windows.state.withLock { $0.hold = nil }
-        hold.signal()
+        desk.windows.state.withLock { $0.hold = false }
         let result = await running
         try await off
         #expect(result == .disabled("windows.layout") || result == .cancelled)

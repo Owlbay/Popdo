@@ -127,6 +127,21 @@ import ToolkitTestSupport
         func makeNSView(context: Context) -> NSView { let view = NSView(); view.identifier = .init(id); return view }
         func updateNSView(_ view: NSView, context: Context) {}
     }
+    @Test(arguments: [false, true]) func 平滑移动服从系统设置_偏好只在用户切换时改变(_ reduceMotion: Bool) async throws {
+        let desk = try await Desk(isReady: false)
+        let model = LayoutSettingsModel(context: desk.bench.settingsContext(for: "windows.layout"), environment: desk.environment)
+        let tab = LayoutTab(model: model, reduceMotion: reduceMotion)
+        let page = Offscreen.host(tab.frame(maxHeight: .infinity, alignment: .top), width: 588, height: 700)
+        let toggle = try #require(page.find("windows.smooth"))
+        #expect(toggle.isEnabled == !reduceMotion)
+        #expect((toggle.value as? NSNumber)?.boolValue == !reduceMotion)
+        #expect(desk.saved.smoothMovement)
+        if !reduceMotion {
+            toggle.press()
+            #expect(await eventually { !desk.saved.smoothMovement })
+        }
+    }
+
     @Test func 加减间距与循环开关() async throws {
         let desk = try await Desk(isReady: false), page = page(desk)
         try #require(page.find("windows.cycle")).press()

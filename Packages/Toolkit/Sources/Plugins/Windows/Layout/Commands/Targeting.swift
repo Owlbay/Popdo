@@ -23,8 +23,8 @@ enum Targeting {
         return !traits.canMove ? .immovable : traits.canResize ? .movable : .sizeFixed
     }
     /// 执行之前先问一次对方，会等它回应，只在后台叫。没来得及回应的先当它能动，执行的那一步会再判。
-    static func ask(_ system: any WindowSystem, _ window: ScreenTarget.Window, displays: DisplayLayout) -> Verdict {
-        do throws(WindowFault) { return inspect(try system.inspect(window, timeout: 0.25), displays: displays) } catch {
+    static func ask(_ system: any WindowSystem, _ window: ScreenTarget.Window, displays: DisplayLayout) async -> Verdict {
+        do throws(WindowFault) { return inspect(try await system.inspect(window, timeout: 0.25), displays: displays) } catch {
             return switch error { case .untrusted: .untrusted; case .unresponsive: .movable; default: .notAWindow }
         }
     }

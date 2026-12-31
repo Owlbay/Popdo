@@ -24,6 +24,7 @@ struct SelectionScreen: Equatable {
     var noticeTime = Duration.seconds(4)
     /// 选区层排版、收事件都照常，只是不上屏、不要键盘：整套选区在后台就能测，不打扰正在用电脑的人。
     var isUnseen = false
+    var reserveEscape: SelectionCenter.EscapeRegistration = { _ in nil }
     /// 让旁白读出来。
     var announce: (String) -> Void = { text in
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,

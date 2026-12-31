@@ -13,10 +13,14 @@ import Words
     /// 正开着的选区，附属卡挂在它上面。
     private weak var current: ActiveSelection?
 
+    public typealias EscapeRegistration = @MainActor (@escaping @MainActor () -> Void) -> Subscription?
+
     /// - Parameter liveSession: 实时会话占用着屏幕时返回 `.busy`，此时不新开静态采集（SES-01）。由实时采集服务接上。
     public convenience init(capture: any StillCapture, curtain: Curtain, events: any SystemEvents,
-                            liveSession: @escaping () -> ActionError? = { nil }) {
-        self.init(capture: capture, curtain: curtain, events: events, liveSession: liveSession, environment: .system)
+                            reserveEscape: @escaping EscapeRegistration = { _ in nil }, liveSession: @escaping () -> ActionError? = { nil }) {
+        var environment = SelectionEnvironment.system
+        environment.reserveEscape = reserveEscape
+        self.init(capture: capture, curtain: curtain, events: events, liveSession: liveSession, environment: environment)
     }
     init(capture: any StillCapture, curtain: Curtain, events: any SystemEvents,
          liveSession: @escaping () -> ActionError? = { nil }, environment: SelectionEnvironment) {
@@ -105,6 +109,9 @@ import Words
             try await wait { await environment.sleep(.milliseconds(200)) }
         }
 
+        // 冻结屏幕可能耗时；选区面板出现前也能退出，迟到的帧由 Waiting 丢弃。
+        let escape = options.mode == .region ? environment.reserveEscape { stop(.cancelled) } : nil
+        defer { escape?.cancel() }
         let screens = environment.screens()
         guard before.allSatisfy({ old in screens.contains { $0.display == old.display } }) else { throw .stale }
         if !(try await wait { await result { () async throws(ActionError) in try await capture.canExcludeOwnWindows() } }.get()) {

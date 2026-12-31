@@ -166,8 +166,8 @@ import ToolkitTestSupport
         let (desk, handoff) = try await desk { $0.set(.center, at: .top) }
         desk.windows[Desk.writing].traits.canResize = false
         drag(desk, to: Self.edge)
-        #expect(await eventually { desk.preview.visible == nil })
-        move(desk, to: CGPoint(x: 1439, y: 450)); #expect(desk.preview.visible == nil)
+        #expect(await eventually { desk.preview.visible == CGRect(x: 0, y: 300, width: 800, height: 600) })
+        move(desk, to: CGPoint(x: 1439, y: 450)); #expect(desk.preview.visible == CGRect(x: 640, y: 300, width: 800, height: 600))
         move(desk, to: CGPoint(x: 700, y: 0)); #expect(desk.preview.visible == CGRect(x: 320, y: 165, width: 800, height: 600))
         desk.pointer.send(.released, at: CGPoint(x: 700, y: 0))
         #expect(await eventually { desk.frame() == CGRect(x: 320, y: 165, width: 800, height: 600) } && handoff.calls.map(\.action) == ["windows.center"])
