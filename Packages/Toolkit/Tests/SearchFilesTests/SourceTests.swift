@@ -130,6 +130,12 @@ import ToolkitTestSupport
         #expect(bench.settings.source == .indexFirst)
     }
 
+    @Test func 看应用时没有结果_不请用户添加目录() async throws {
+        bench.settings.source = .indexOnly
+        let result = try await bench.search("plan", only: .apps)
+        #expect(result.isDone && result.items.isEmpty && result.last?.emptyText == nil && result.last?.emptyActions.isEmpty == true)
+    }
+
     @Test func 在文件夹里命中够了_也能临时补查系统() async throws {
         try prepare(.indexFirst, 0)
         bench.disk.folder(work)

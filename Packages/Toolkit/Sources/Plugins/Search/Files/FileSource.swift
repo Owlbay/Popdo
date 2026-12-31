@@ -653,7 +653,7 @@ import Words
     }
 
     /// 没有结果时写什么。第一行是标题，后面是小字。
-    private var needsIndex: Bool { !usesSystem && mode != .browsing && !isNamed && (settings.roots.isEmpty || !hasIndex) }
+    private var needsIndex: Bool { !usesSystem && mode != .browsing && mode != .idle && !isNamed && (settings.roots.isEmpty || !hasIndex) }
     private var emptyText: String? {
         if needsIndex { return hasIndex ? tr("仅搜索独立索引，请先添加目录") : tr("独立索引不可用") }
         switch mode {
