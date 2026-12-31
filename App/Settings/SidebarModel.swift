@@ -126,6 +126,8 @@ struct SidebarRow: Identifiable {
 
     func find() { findRequests += 1 }
     func focusList() { listRequests += 1 }
+    /// 没有可清的时再按 Esc：关窗，由窗口接上。
+    @ObservationIgnored var leave: () -> Void = {}
     /// Esc：先清查找词，再清筛选。
     /// - Returns: 没有可清的就是 false。
     func clearStep() -> Bool {

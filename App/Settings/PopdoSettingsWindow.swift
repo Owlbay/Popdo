@@ -51,11 +51,17 @@ import SwiftUI
         content.safeAreaRegions = []   // 内容铺到窗口顶边
         content.sizingOptions = []     // 大小由窗口定
         // 先画一遍侧栏（页面还没打开，见 `prepare`）：侧栏靠「次数变了」知道要接焦点，第一遍还没画时发的请求会被当成起点，焦点就丢了（实测）。
-        // 这时先不给大小：按真的大小先画，窗口一出来就按键时，SwiftUI 更常漏接列表里的 Esc（实测 100 次里漏 53 次，不给大小漏 30 次）；漏掉的由 `SidebarWindow` 接住。
+        // 这时先不给大小：按真的大小先画，窗口一出来就按键时，SwiftUI 更常漏接列表里的 Esc（实测 100 次里漏 53 次，不给大小漏 30 次）；漏掉的由 `EscapableWindow` 接住。
         content.layoutSubtreeIfNeeded()
         content.frame.size = size
-        let window = SidebarWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        window.escape = { [model] in model.clearStep() }
+        let window = EscapableWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        // 列表刚接到焦点的那一会儿，SwiftUI 还没记下焦点在哪，侧栏的 `onExitCommand` 收不到 Esc，它没人接，一直传到窗口（实测），所以在这里补上。
+        // 页里也可能有列表，只管侧栏的那个。
+        window.stepBack = { [model, weak window] in
+            guard let list = window?.firstResponder as? NSTableView, list.convert(list.bounds, to: nil).maxX <= SidebarView.width else { return false }
+            return model.clearStep()
+        }
+        model.leave = { [weak window] in window?.leave() }
         window.contentView = RevealContainer(content)
         window.contentMinSize = CGSize(width: 640, height: 420)
         window.titleVisibility = .hidden
@@ -73,17 +79,6 @@ import SwiftUI
         guard model.isPresented else { return }
         model.close(); onPresented(false)
         hold?.end(); hold = nil
-    }
-}
-
-/// 列表刚接到焦点的那一会儿，SwiftUI 还没记下焦点在哪，侧栏的 `onExitCommand` 收不到 Esc，它没人接，一直传到窗口（实测），所以在这里补上。
-private final class SidebarWindow: NSWindow {
-    var escape: () -> Bool = { false }
-    override func keyDown(with event: NSEvent) {
-        // 页里也可能有列表，只管侧栏的那个。
-        if event.keyCode == 53, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
-           let list = firstResponder as? NSTableView, list.convert(list.bounds, to: nil).maxX <= SidebarView.width, escape() { return }
-        super.keyDown(with: event)
     }
 }
 

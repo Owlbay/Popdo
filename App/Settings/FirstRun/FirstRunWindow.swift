@@ -9,7 +9,7 @@ import SwiftUI
 enum FirstRunOutcome: Equatable {
     /// 点了「开始」，附上要改的那几项，调用方先改组件开关，再一次应用键；键的值为 nil 是原来绑着、在窗里关掉或清掉的，要解除。
     case started([ActionID: HotkeyBinding?], FirstRunChoice = FirstRunChoice())
-    /// 直接关窗，等于跳过。
+    /// 直接关窗或按 Esc，等于跳过。
     case closed
 }
 
@@ -34,12 +34,13 @@ enum FirstRunOutcome: Equatable {
         NSApp.comeForward()
         window.makeKeyAndOrderFront(nil)
     }
-    private func make() -> NSWindow {
+    /// 只建好，不显示。
+    func make() -> NSWindow {
         let model = FirstRunModel(center: center, hotkeys: hotkeys, isFirst: isFirst(), hasSetKeys: hasSetKeys(), isEnabled: isEnabled, confirm: confirm, isAutomatic: isAutomatic)
         let content = NSHostingController(rootView: FirstRunView(model: model) { [weak self] in self?.start() }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.fit($0) })
         content.safeAreaRegions = []
         content.sizingOptions = [.intrinsicContentSize]   // 高度由 `fit` 改，不让系统按内容改窗：它不保证顶边不动
-        let window = NSWindow(contentViewController: content)
+        let window = EscapableWindow(contentViewController: content)
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
