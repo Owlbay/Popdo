@@ -26,6 +26,8 @@ struct LayoutReport: Equatable, Sendable {
     var cycle: SizeCycle?
     /// 有还原记录的窗口里还在的。
     var alive: Set<ScreenTarget.Window> = []
+    /// 中途叫停了，窗口停在半路。
+    var isStopped = false
 }
 
 /// 唯一改窗口的地方。同一时刻只跑一个；等着的最多一个，新来的顶掉它——快速连按时中间那步没必要真做，窗口也不会收到交叠的写入。
@@ -45,7 +47,8 @@ struct LayoutReport: Equatable, Sendable {
     func apply(_ action: LayoutAction, to window: ScreenTarget.Window, drop: PendingDrop? = nil, accepting gone: RestoreBook.Record? = nil,
                settings: @MainActor () -> LayoutSettings) async throws(ActionError) -> LayoutReport {
         // 同一扇窗口转向时让在途动画停在当前帧，等读回后再接手。同一个键连按仍然按原规则切换大小。
-        if let moving, moving.window == window, moving.action != action { moving.stop.set() }
+        // 从当前大小或位置推算的动作等它落位：拿中间帧去算，结果就不对了。
+        if let moving, moving.window == window, moving.action != action, action.ignoresCurrentFrame { moving.stop.redirect(to: action) }
         try await takeTurn()
         defer { moving = nil; isBusy = false; wake() }
         // 问的时候窗口又排过了：他答应的不是现在这一条。
@@ -56,18 +59,21 @@ struct LayoutReport: Equatable, Sendable {
         let job = request
         // 写到一半被取消也要读回并留下还原点，所以不取消这个任务，只叫它别再写。
         let stop = StopFlag(), owner = owner, system = environment.windows
-        if job.animates { moving = (window, action, stop) }
+        // 可能换屏的不让打断：停在半路时，下一个动作会认错屏。
+        if job.animates, drop == nil, action != .restore, action.displayStep == nil { moving = (window, action, stop) }
         let task = Task { [weak self] () -> Result<LayoutReport, ActionError> in
             do throws(ActionError) {
                 return .success(try await owner.run(tr("排窗"), work: {
-                    try await job.carryOut(on: system) { stop.isSet }
-                }, commit: { self?.keep($0, of: window, stopped: stop.isSet); return $0 }))
+                    try await job.carryOut(on: system) { stop.isSet(canResize: $0) }
+                }, commit: { self?.keep($0, of: window); return $0 }))
             } catch { return .failure(error) }
         }
         running = task
         let result = await withTaskCancellationHandler { await task.value } onCancel: { stop.set() }
-        if stop.isSet || Task.isCancelled { throw .cancelled }
-        return try result.get()
+        if Task.isCancelled { throw .cancelled }
+        let report = try result.get()
+        if report.isStopped { throw .cancelled }
+        return report
     }
     private func job(_ action: LayoutAction, for window: ScreenTarget.Window, settings: LayoutSettings, drop: PendingDrop? = nil, movesHome: Bool = false) -> Job {
         Job(action: action, window: window, settings: settings, displays: environment.displays.layout(), pointer: environment.displays.pointer,
@@ -84,11 +90,11 @@ struct LayoutReport: Equatable, Sendable {
         let job = job(.restore, for: window, settings: LayoutSettings())
         return job.settled(at: current) != nil || job.home(of: record, canResize: true) == nil
     }
-    private func keep(_ report: LayoutReport, of window: ScreenTarget.Window, stopped: Bool) {
-        if !stopped { interrupted = nil } else if case .set = report.record { interrupted = window }
+    private func keep(_ report: LayoutReport, of window: ScreenTarget.Window) {
+        if report.isStopped { if case .set = report.record { interrupted = window } } else if interrupted == window { interrupted = nil }
         book.keep(only: report.alive)
         book.apply(report.record, to: window)
-        cycle = stopped ? nil : report.cycle
+        cycle = report.isStopped ? nil : report.cycle
     }
     /// 等正在跑的那一个结束，清掉全部记录。不动任何窗口。
     func finish() async {
@@ -112,9 +118,11 @@ struct LayoutReport: Equatable, Sendable {
     private func wake() { let all = waiters; waiters = []; all.forEach { $0.resume() } }
 
     private final class StopFlag: Sendable {
-        private let flag = Mutex(false)
-        var isSet: Bool { flag.withLock { $0 } }
-        func set() { flag.withLock { $0 = true } }
+        private let state = Mutex((all: false, resizable: false))
+        func isSet(canResize: Bool) -> Bool { state.withLock { $0.all || canResize && $0.resizable } }
+        func set() { state.withLock { $0.all = true } }
+        /// 要改大小的动作在大小固定的窗口上做不成，不能为它把窗口停在半路。
+        func redirect(to action: LayoutAction) { state.withLock { if action.needsResizing { $0.resizable = true } else { $0.all = true } } }
     }
 }
 
@@ -126,13 +134,15 @@ private struct Job: Sendable {
 
     var animates = false, continuesMove = false
 
-    func carryOut(on system: any WindowSystem, stop: @Sendable () -> Bool) async throws(ActionError) -> LayoutReport {
+    /// - Parameter isStopped: 给它这扇窗能不能改大小，返回该不该停。
+    func carryOut(on system: any WindowSystem, isStopped: @Sendable (Bool) -> Bool) async throws(ActionError) -> LayoutReport {
         // 排队期间窗口可能关了。编号会被复用，所以连进程一起核对，绝不改动别的窗口（WIN-03）。
         guard let listed = system.info(window) else { throw .stale }
         var report = LayoutReport(ending: .noWindow, frame: listed.frame)
         if !known.isEmpty { report.alive = system.existing(known) }
         do throws(WindowFault) {
-            let traits = try await system.inspect(window, timeout: 1)
+            let traits = try await system.inspect(window, timeout: 1), canResize = traits.canResize
+            @Sendable func stop() -> Bool { isStopped(canResize) }
             report.frame = traits.frame
             switch Targeting.inspect(traits, displays: displays) {
             case .notAWindow: return report
@@ -141,7 +151,8 @@ private struct Job: Sendable {
             case .sizeFixed where action.needsResizing: report.ending = .sizeFixed; return report
             case .sizeFixed, .movable: break
             }
-            if action == .restore { try await restore(&report, canResize: traits.canResize, on: system, stop: stop) } else { try await arrange(&report, canResize: traits.canResize, on: system, stop: stop) }
+            if action == .restore { try await restore(&report, canResize: canResize, on: system, stop: stop) } else { try await arrange(&report, canResize: canResize, on: system, stop: stop) }
+            report.isStopped = stop()
         } catch {
             if error == .untrusted { throw .needsPermission(.accessibility) }
             report.ending = .immovable
