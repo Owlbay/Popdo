@@ -795,6 +795,16 @@
         }
       }
     },
+    "平滑移动窗口" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smooth Window Movement"
+          }
+        }
+      }
+    },
     "应用预设…" : {
       "localizations" : {
         "en" : {

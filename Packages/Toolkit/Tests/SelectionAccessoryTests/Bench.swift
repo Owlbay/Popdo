@@ -56,6 +56,7 @@ final class Reader: ScriptedComponent {
 @MainActor final class Table {
     let bench: Bench, capture = FakeStillCapture(), holder = Holder()
     private(set) var center: SelectionCenter!
+    var reserveEscape: SelectionCenter.EscapeRegistration = { _ in nil }
     private(set) var session: ActiveSelection?
     var closed: Set<CGWindowID> = []
     var screens: [SelectionScreen]
@@ -76,7 +77,7 @@ final class Reader: ScriptedComponent {
                 case .display(let display), .region(_, let display): self.screens.contains { $0.display == display }
                 }
             },
-            sleep: { _ in }, windowCheck: .milliseconds(5), isUnseen: true, announce: { _ in }))
+            sleep: { _ in }, windowCheck: .milliseconds(5), isUnseen: true, reserveEscape: { [weak self] in self?.reserveEscape($0) }, announce: { _ in }))
         bench.capabilities.register(.selection) { [unowned self] owner in Spy(center.service(for: owner)) { self.session = $0 } }
         bench.capabilities.register(.selectionAccessory) { [center] in center!.accessories(for: $0) }
         Reader.script.perform = { [holder] call, _ throws(ActionError) in try holder.attach(for: call); return .empty }

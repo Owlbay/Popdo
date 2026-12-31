@@ -30,7 +30,7 @@ private final class Windows: WindowSystem {
         guard let frame = self[window] else { throw .notFound }
         return WindowTraits(role: "AXWindow", subrole: "AXStandardWindow", isFullScreen: false, canMove: state.withLock { $0.canMove }, frame: frame)
     }
-    func place(_ window: ScreenTarget.Window, _ rect: CGRect, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect {
+    func place(_ window: ScreenTarget.Window, _ rect: CGRect, motion: WindowMotion?, resize: Bool, stop: @Sendable () -> Bool) throws(WindowFault) -> CGRect {
         guard isTrusted else { throw .untrusted }
         return state.withLock { state in
             var frame = rect

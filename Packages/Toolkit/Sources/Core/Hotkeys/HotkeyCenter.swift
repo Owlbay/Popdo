@@ -62,6 +62,7 @@ public enum BindFailure: Error, Sendable, Equatable {
     public var isRecording = false { didSet { if oldValue != isRecording { refresh() } } }
     /// `pauseAll()` 还没结束的占用数。
     @ObservationIgnored private var holds = 0
+    @ObservationIgnored private weak var selectionEscape: Subscription?
     /// 全局键被用户整体暂停的组件。
     private var paused: Set<ComponentID>
 
@@ -160,6 +161,18 @@ public enum BindFailure: Error, Sendable, Equatable {
         persist(bindings); self.changes.send()
         return failed
     }
+    /// 截图准备和等待框选期间，非激活面板可能被别的进程拿走键盘。只临时接管 Esc，不改保存的绑定。
+    public func reserveSelectionEscape(_ cancel: @escaping @MainActor () -> Void) -> Subscription? {
+        let key = KeyCombo(53)
+        guard isStarted, !isWithdrawn, !registrar.reserved.contains(key) else { return nil }
+        do throws(HotkeyRejection) {
+            try registrar.register(key) { down in if down { cancel() } }
+        } catch { return nil }  // 已占用时继续由选区窗口本身处理
+        let lease = Subscription { [registrar] in registrar.unregister(key) }
+        selectionEscape = lease
+        return lease
+    }
+
     // MARK: 暂停与核对
 
     public func isPaused(_ component: ComponentID) -> Bool { paused.contains(component) }
@@ -229,6 +242,7 @@ public enum BindFailure: Error, Sendable, Equatable {
 
     /// 可用性、录入、占用、暂停，任何一个变了都从这里重新对齐，不各自注册或注销。
     private func refresh() {
+        if isWithdrawn { selectionEscape?.cancel() }
         if isStarted { _ = align(to: bindings) }
     }
     private var isStarted: Bool { subscription != nil }

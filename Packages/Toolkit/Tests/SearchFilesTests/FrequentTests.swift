@@ -167,14 +167,18 @@ import ToolkitTestSupport
         bench.disk.unstick(); await answer.task?.value
         #expect(answer.isDone && answer.titles == ["远.md"] && answer.last?.emptyText == nil)
     }
-    /// 只有要看的正是刚放好的，才值得多等那 2 秒。
+    /// 只有要看的正是刚放好的，才值得多等那 2 秒。限时的在自己的子进程里跑，见 `Cost`。
     @Test func 刚改过别的名称_不答复的盘不让这次多等() async throws {
+        await #expect(processExitsWith: .success) { do { try await 常用的文件在前().answersWithoutLongWait() } catch { Issue.record("\(error)") } }
+    }
+    private func answersWithoutLongWait() async throws {
         try await mount(Self.far); let new = Self.work + "/合同.md"
         put(new, 1); opened(Self.far + "/远.md", 2); await (try await bench.component()).files.moved(Self.work + "/旧.md", new)
         bench.disk.stick(Self.far); defer { bench.disk.unstick() }
         for (text, category) in [("远", nil), ("", SearchCategory.files)] {
-            let begun = ContinuousClock.now, answer = try await bench.start(text, only: category)
-            #expect(await eventually { answer.isDone } && ContinuousClock.now - begun < .seconds(2), "「\(text)」")
+            let cost = Cost(), answer = try await bench.start(text, only: category)
+            let isDone = await eventually { answer.isDone }, spent = cost.spent
+            #expect(isDone && spent < .seconds(2), "「\(text)」花了 \(spent)")
         }
         #expect(try await bench.start("合同").followed().titles == ["合同.md"])
     }

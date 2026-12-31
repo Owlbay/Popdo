@@ -63,6 +63,9 @@ struct AppIdentity: Equatable, Sendable {
     var panel: @MainActor (PanelModel) -> any PanelSurface
     var ownProcess = ProcessInfo.processInfo.processIdentifier
     var wait: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
-    public static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter(), panel: { LayoutPanel($0) }) }
+    /// 测试默认即时落位。正式环境在每次动作开始时读取系统偏好。
+    var allowsMotion: @MainActor () -> Bool = { false }
+    public static var system: Self { Self(windows: AXWindowSystem(), displays: SystemDisplays(), apps: SystemApps(), pointer: SystemPointer(), preview: PreviewPresenter(), panel: { LayoutPanel($0) },
+                                         allowsMotion: { !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }) }
 }
 extension Capability where Service == LayoutEnvironment { public static var layoutEnvironment: Self { Self("windows.layout.environment") } }
