@@ -7,15 +7,16 @@ import ToolkitTestSupport
 
 /// 一扇从不显示的编辑窗口：界面、焦点与按键分发是真的，剪贴板与文件是替身。
 @MainActor final class Desk {
-    let ledger = Ledger(), files = FakeImageFiles(), handoff: Offers, editor: EditorController
+    let ledger = Ledger(), files = FakeImageFiles(), clipboard: SlowClipboard, handoff: Offers, editor: EditorController
     var canvas: Canvas { editor.canvas }
     var window: EditorWindow { editor.window }
 
     init(_ tool: Tool = .pen, width: CGFloat = 900, image size: (width: Int, height: Int) = (400, 300), offers: [ActionDescriptor] = [Offers.pin]) throws {
         handoff = Offers(offers)
         _ = NSApplication.shared
-        let owner = Owner(component: "capture.editor", ledger: ledger), clipboard = FakeClipboard()
-        files.owner = owner; clipboard.owner = owner
+        let owner = Owner(component: "capture.editor", ledger: ledger)
+        clipboard = SlowClipboard(owner)
+        files.owner = owner
         let image = try ImageRef(copying: TestImage.make(width: size.width, height: size.height), scale: 1, owner: owner)
         let canvas = try Canvas(title: "图片 1", fileName: "截图", backdrop: Backdrop(image, owner: owner), tool: tool, target: nil, styles: StyleBook(), owner: owner)
         editor = EditorController(canvas, services: .init(owner: owner, clipboard: clipboard, files: files, handoff: handoff))
@@ -36,6 +37,11 @@ import ToolkitTestSupport
     func press(_ key: Key, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) {
         window.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                           context: nil, characters: key.text, charactersIgnoringModifiers: key.text, isARepeat: isRepeat, keyCode: key.rawValue)!)
+    }
+    /// 主菜单里没有的组合键。返回窗口认不认得。
+    func combo(_ text: String, _ modifiers: NSEvent.ModifierFlags) -> Bool {
+        window.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+                                                           context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!)
     }
     /// 键盘停在哪里：控件的名称，不在控件上就是「画布」「文字」或「窗口」。
     var focus: String {
@@ -96,4 +102,20 @@ enum Key: UInt16 {
         if let error { throw error }
         return .empty
     }
+}
+
+/// 设了 `gate` 就停在写入之前，直到测试放行。
+@MainActor final class SlowClipboard: Clipboard {
+    private let real = FakeClipboard()
+    var gate: Gate?
+    var error: ActionError?
+    var writes: [Content.Kind] { real.writes }
+    var image: CGImage? { real.image }
+    init(_ owner: Owner) { real.owner = owner }
+    func write(_ content: Content) async throws(ActionError) {
+        await gate?.wait()
+        if let error { throw error }
+        try await real.write(content)
+    }
+    func read(_ kinds: Set<Content.Kind>) async throws(ActionError) -> Content { try await real.read(kinds) }
 }

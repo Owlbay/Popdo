@@ -5,7 +5,7 @@ import Testing
 import ToolkitTestSupport
 
 @MainActor @Suite(.serialized) struct 编辑窗口顶栏 {
-    private static let tools = Tool.bar.map(\.title), all = tools + ["撤销", "重做", "OCR", "翻译", "钉住", "保存", "更多", "复制"], own = ["复制并关闭", "-", "选图片…", "打开剪贴板图片"]
+    private static let tools = Tool.bar.map(\.title), all = tools + ["撤销", "重做", "OCR", "翻译", "钉住", "保存", "更多", "复制"], own = ["复制并继续编辑", "-", "选图片…", "打开剪贴板图片"]
     /// 按打开时的样子摆好，只是不放上屏幕。
     private func opened(_ tool: Tool = .pen, image: (Int, Int) = (300, 200)) throws -> Desk {
         let desk = try Desk(tool, image: image, offers: Offers.all)
@@ -54,7 +54,7 @@ import ToolkitTestSupport
             folded += gone.filter { !folded.contains($0) }
             // 菜单里一项不少，次序与外面一致。
             let groups = [Self.tools, ["撤销", "重做"], ["OCR", "翻译", "钉住", "保存"]].map { $0.filter(gone.contains).map { $0 == "保存" ? "保存…" : $0 } }
-            let sections = groups.prefix(2).filter { !$0.isEmpty } + [groups[2] + ["复制并关闭"], ["选图片…", "打开剪贴板图片"]]
+            let sections = groups.prefix(2).filter { !$0.isEmpty } + [groups[2] + ["复制并继续编辑"], ["选图片…", "打开剪贴板图片"]]
             #expect(menu(desk) == Array(sections.joined(separator: ["-"])))
         }
         #expect(folded == Array(order.joined().prefix(folded.count)) && folded.count > 10)

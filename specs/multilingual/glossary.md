@@ -130,6 +130,7 @@
 | 选用「%@」 | Use “%@” | 固定键 `capture.editor.key.tool.*` | — | 64 | main | %@ 是上面的工具名 |
 | 选图片 | Choose Image | 固定键 `capture.editor.key.pickImage` | — | 87 | main | — |
 | 复制并关闭 | Copy and Close | 固定键 `capture.editor.key.copyAndClose` | — | 96 | main | — |
+| 复制并继续编辑 | Copy and Keep Editing | 固定键 `capture.editor.key.copyAndContinue`；编辑窗口「更多」 | — | 138 | main | 「复制」会关窗，这一项不关 |
 | 删除选中的标注 | Delete Selected Markup | 固定键 `capture.editor.key.delete` | — | 146 | main | — |
 | 确认裁剪，或修改选中的文字 | Apply Crop, or Edit Selected Text | 固定键 `capture.editor.key.crop` | — | 201 | main | — |
 | 退出当前一步，或关闭 | Back Out One Step, or Close | 固定键 `capture.editor.key.escape` | — | 173 | main | — |

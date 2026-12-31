@@ -79,7 +79,7 @@ final class TopBar: NSView {
         self.canvas = canvas; self.commands = commands
         undo = FloatingBarButton(tr("撤销"), symbol: "arrow.uturn.backward", key: "⌘Z") { [unowned commands] in commands.undo() }
         redo = FloatingBarButton(tr("重做"), symbol: "arrow.uturn.forward", key: "⇧⌘Z") { [unowned commands] in commands.redo() }
-        copy = CopyButton(tr("复制"), key: "⌘C") { [unowned commands] in commands.copyImage() }
+        copy = CopyButton(tr("复制"), key: "⌘C") { [unowned commands] in commands.copyAndClose() }
         save = FloatingBarButton(tr("保存"), symbol: "square.and.arrow.down", key: "⌘S") { [unowned commands] in commands.save() }
         var open: () -> Void = {}
         more = FloatingBarButton(tr("更多"), symbol: "ellipsis") { open() }
@@ -185,7 +185,7 @@ final class TopBar: NSView {
         }
         add(folded.offers.map(offer)
             + (folded.hasSave ? [menuItem(tr("保存…"), symbol: "square.and.arrow.down", key: "s", isEnabled: canExport) { [commands] in commands.save() }] : [])
-            + [menuItem(tr("复制并关闭"), symbol: "doc.on.doc", key: "\r", isEnabled: canExport) { [commands] in commands.copyAndClose() }])
+            + [menuItem(tr("复制并继续编辑"), symbol: "doc.on.doc", key: "c", [.command, .option], isEnabled: canExport) { [commands] in commands.copyImage() }])
         add([menuItem(tr("选图片…"), symbol: "folder", key: "o") { [commands] in commands.pickImage() },
              menuItem(tr("打开剪贴板图片"), symbol: "list.clipboard") { [commands] in commands.openClipboard() }])
         if !canvas.liveOffers.isEmpty {

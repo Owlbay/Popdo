@@ -106,9 +106,8 @@ extension 画布窗口 {
         // MARK: 复制
         @Test func 复制并继续_窗口_标注与撤销都在_仍算未保存() async throws {
             let editor = try await masked()
-            editor.press("c", .command)
+            editor.press("c", [.command, .option])
             #expect(await idle(editor))
-            if bench.clipboard.writes.isEmpty { editor.copyImage(); #expect(await idle(editor)) }   // 测试进程没有主菜单，⌘C 的分发由 AppTests 覆盖
             #expect(bench.clipboard.writes == [.image] && !editor.isClosed && editor.window.isVisible)
             #expect(editor.canvas.notice == .init(text: "已复制") && editor.canvas.isDirty)
             editor.undo(); #expect(editor.marks.isEmpty)
@@ -132,7 +131,8 @@ extension 画布窗口 {
             #expect(await eventually { editor.canvas.notice?.isFailure == true })
             #expect(editor.canvas.notice?.text == "没有复制：剪贴板正被占用，请重试" && !editor.isClosed && editor.marks.count == 1)
             bench.clipboard.error = nil
-            #expect(await eventually { if !editor.isClosed { editor.copyAndClose() }; return editor.isClosed })   // 提示先出现，上一次「复制并关闭」随后才收尾，收尾前再按不算
+            editor.copyAndClose()                                                               // 上一次还没收尾也算数
+            #expect(await eventually { editor.isClosed })
             #expect(bench.clipboard.writes == [.image] && studio.editors.isEmpty)
             try await studio.close()
         }
@@ -327,10 +327,10 @@ extension 画布窗口 {
 
         // MARK: 顶栏与浮条
         /// 收起的次序、拉宽拉窄在 EditorOffscreenTests；这里走真实的装配，并真的显示一次。
-        @Test func 刚打开时按钮全在外面_更多里只剩复制并关闭与换图片() async throws {
+        @Test func 刚打开时按钮全在外面_更多里只剩复制并继续编辑与换图片() async throws {
             let editor = try await studio.open(), all = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "测量", "聚光", "高斯模糊", "用「照片」清理", "智能抠图", "移除水印", "撤销", "重做", "收图", "OCR", "保存", "更多", "复制"]
             #expect(editor.topButtons == all)
-            #expect(editor.menu() == ["复制并关闭", "-", "选图片…", "打开剪贴板图片"])
+            #expect(editor.menu() == ["复制并继续编辑", "-", "选图片…", "打开剪贴板图片"])
             #expect(editor.window.contentMinSize.width == 600 && editor.window.title == "图片 1" && editor.window.titleVisibility == .hidden)
             try await studio.close()
         }
@@ -353,7 +353,7 @@ extension 画布窗口 {
             #expect(bench.clipboard.writes.isEmpty && bench.files.names.isEmpty && handed == 0 && editor.canvas.isCropping && !editor.isClosed)
             #expect(editor.stage.buttons == ["取消", "裁剪", "缩小", "缩放", "放大"])
             let off = editor.bar.menu().items.filter { !$0.isEnabled && !$0.isSeparatorItem && !$0.isSectionHeader }.map(\.title)
-            #expect(off == ["复制并关闭", "录屏"] && editor.menu().contains("录制画面不含刚才的标注和遮挡") && !editor.enabled("复制") && !editor.enabled("保存") && !editor.enabled("收图"))
+            #expect(off == ["复制并继续编辑", "录屏"] && editor.menu().contains("录制画面不含刚才的标注和遮挡") && !editor.enabled("复制") && !editor.enabled("保存") && !editor.enabled("收图"))
             editor.press(.enter)
             #expect(await eventually { editor.enabled("复制") && editor.enabled("收图") })
             editor.window.copy(nil); #expect(await idle(editor)); #expect(bench.clipboard.writes == [.image])

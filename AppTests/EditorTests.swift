@@ -76,7 +76,7 @@ import UniformTypeIdentifiers
     @Test func 拖入旧图_遮住账号_剪贴板每种格式和另存文件都不含账号_原文件不动() async throws {
         let editor = try await open(), original = try Data(contentsOf: folder.appending(path: "旧截图.png"))
         redact(editor); #expect(editor.canvas.document.marks.map(\.title) == ["遮挡"])
-        press(8, "c", .command, in: editor.window)
+        press(8, "c", [.command, .option], in: editor.window)                                  // 复制并继续编辑，接着还要另存
         #expect(await eventually { editor.canvas.notice?.text == "已复制" })
         let types = Set((board.types ?? []) + (board.pasteboardItems ?? []).flatMap(\.types))
         #expect(types.contains(.png) && board.pasteboardItems?.count == 1)
@@ -121,10 +121,10 @@ import UniformTypeIdentifiers
         #expect(editor.canvas.document.marks.count == 2)
         press(6, "z", .command, in: window); #expect(input.string.isEmpty && editor.canvas.document.marks.count == 1 && editor.view.typingView === input)
         press(6, "Z", [.command, .shift], in: window); #expect(input.string == "看这里")
-        input.setSelectedRange(NSRange(location: 3, length: 0))                                // 没选中文字：⌘C 复制整张图
+        input.setSelectedRange(NSRange(location: 3, length: 0))                                // 没选中文字：⌘C 复制整张图，随即关窗
         press(8, "c", .command, in: window)
-        #expect(await eventually { editor.canvas.notice?.text == "已复制" })
-        #expect(board.data(forType: .png) != nil && editor.canvas.document.marks.count == 2)
+        #expect(await eventually { editor.isClosed })
+        #expect(board.data(forType: .png) != nil)
         try await finish()
     }
     @Test func 真实按键连按Esc不丢修改_CmdW也会问_不保存后焦点交还原应用() async throws {
