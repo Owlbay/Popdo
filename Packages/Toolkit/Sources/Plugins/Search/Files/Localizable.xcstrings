@@ -586,7 +586,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add a folder to search the local index"
+            "value" : "Add a folder to use the folder index"
           }
         }
       }
@@ -596,7 +596,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Local Index Only"
+            "value" : "Folder Index Only"
           }
         }
       }
@@ -2030,7 +2030,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Local index unavailable"
+            "value" : "Folder index unavailable"
           }
         }
       }
@@ -2040,7 +2040,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Local Index First"
+            "value" : "Folder Index First"
           }
         }
       }
