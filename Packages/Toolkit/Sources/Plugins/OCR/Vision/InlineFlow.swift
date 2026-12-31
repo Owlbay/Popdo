@@ -34,6 +34,8 @@ import OCRCommon
     private var back: (@MainActor () -> Void)?
     /// 上一次念出来的话。
     private var spoken: String?
+    /// 念过的是哪一份结果。用户改字、复制一段之后不再重念。
+    private var heard: Int?
 
     /// - Parameter review: 模型连图带结果交给校对窗口，不重认。
     /// - Parameter retire: 用不着了，收掉模型。
@@ -61,6 +63,10 @@ import OCRCommon
         guard let text else { spoken = nil; return }
         guard text != spoken, voice.isSeen(card) else { return }
         spoken = text
+        if model.spoken == nil {
+            if heard == model.batch { return }
+            heard = model.batch
+        }
         voice.announce(text)
     }
 

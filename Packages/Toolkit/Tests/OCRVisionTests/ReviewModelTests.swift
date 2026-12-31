@@ -300,6 +300,21 @@ private func advanceElsewhere(_ source: ContentSource) {
         #expect(await eventually { desk.clipboard.texts == ["改\n两行"] })
         #expect(model.rows.allSatisfy { $0.confidence == nil && $0.frame == nil })
     }
+    /// 去校对窗口时，没改到的行照样标得出位置与评分。
+    @Test(arguments: [("a\nB\nc", [0, 1, 2]), ("a\nc", [0, 2]), ("a\nb\nb2\nc", [0, 1, nil, 2]), ("a\nb\nc\nd", [0, 1, 2, nil]), ("x\na\nb\nc", [nil, 0, 1, 2]), ("ab\nc", [0, 2]), ("", [0])])
+    func 整块改字_没改到的行留着评分与位置(_ text: String, _ from: [Int?]) async throws {
+        let desk = Desk(.of(["a", "b", "c"])), model = try await desk.review(), old = model.rows
+        model.plainText = text
+        #expect(model.plainText == text && model.rows.map(\.frame) == from.map { $0.flatMap { old[$0].frame } } && model.rows.map(\.confidence) == from.map { $0.flatMap { old[$0].confidence } })
+        #expect(Set(model.rows.map(\.id)).count == from.count && !model.needsReview)
+    }
+    @Test func 整块改字_带换行的一行不拆() async throws {
+        let desk = Desk(.of(["a", "码\n第二行", "c"])), model = try await desk.review()
+        model.plainText = "a!\n码\n第二行\nc"
+        #expect(model.rows.map(\.text) == ["a!", "码\n第二行", "c"])
+        model.plainText = "a!\n码\n改了\nc"
+        #expect(model.rows.map(\.text) == ["a!", "码\n改了", "c"])
+    }
     @Test func 在确认框里取消就回到还没发送() async throws {
         let cloud = FakeOcrEngine.external(), desk = Desk(source: FakeEngineSource([cloud], preferred: OcrEngineID("ext.视觉模型"))), model = try await desk.open()
         #expect(model.phase == .unsent && desk.engine.calls.isEmpty)

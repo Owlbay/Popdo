@@ -14,6 +14,8 @@ import OCRCommon
         var text: String
         let confidence: Double?, frame: CGRect?
         var isOn = false
+        /// 用户自己多打出来的一行，图上没有它。
+        var isAdded = false
         /// 没有评分不等于认错，不标。
         var isDoubtful: Bool { confidence.map { $0 < OcrTuning.reviewMark } ?? false }
     }
@@ -231,12 +233,27 @@ import OCRCommon
         guard let index = rows.firstIndex(where: { $0.id == id }), rows[index].text != text else { return }
         rows[index].text = text
     }
-    /// 不分行的引擎：一整块文字，换行即分行，评分与位置一律没有。
+    /// 全部文字当一整块来改，换行即分行：结果卡，与不分行的引擎。没改到的行评分与位置都留着，多打出来的行两样都没有。
     var plainText: String {
         get { rows.map(\.text).joined(separator: "\n") }
         set {
             guard newValue != plainText else { return }
-            rows = newValue.components(separatedBy: "\n").enumerated().map { Row(id: $0, text: $1, confidence: nil, frame: nil) }
+            // 一行里可以有换行：二维码的内容不拆。
+            func parts(_ row: Row) -> [String] { row.text.components(separatedBy: "\n") }
+            var lines = newValue.components(separatedBy: "\n")[...], old = rows[...], head: [Row] = [], tail: [Row] = []
+            while let row = old.first, lines.starts(with: parts(row)) { head.append(row); old.removeFirst(); lines.removeFirst(parts(row).count) }
+            while let row = old.last, lines.reversed().starts(with: parts(row).reversed()) { tail.insert(row, at: 0); old.removeLast(); lines.removeLast(parts(row).count) }
+            // 剩下的就是改到的。行数没变就各归各，变了就从前往后一行对一行。
+            let isSame = old.reduce(0) { $0 + parts($1).count } == lines.count
+            var next = (rows.map(\.id).max() ?? -1) + 1
+            for var row in old where !lines.isEmpty {
+                let count = isSame ? parts(row).count : 1
+                row.text = lines.prefix(count).joined(separator: "\n")
+                lines.removeFirst(count)
+                head.append(row)
+            }
+            for line in lines { head.append(Row(id: next, text: line, confidence: nil, frame: nil, isAdded: true)); next += 1 }
+            rows = head + tail
         }
     }
     func hideNote() { if problem != nil { problem = nil } else { isNoteHidden = true } }
@@ -245,8 +262,17 @@ import OCRCommon
 
     /// - Parameter done: 写成了没有。中途收场就不再说。
     func copy(_ done: @escaping (Bool) -> Void = { _ in }) {
-        guard checkSource(), canSend, let clipboard = services.clipboard else { return done(false) }
-        let text = TextJoiner.text(outgoing.map { OcrLine(id: $0.id, $0.text, confidence: $0.confidence, frame: $0.frame) }, style), previous = copying
+        guard checkSource(), canSend else { return done(false) }
+        write(TextJoiner.text(outgoing.map { OcrLine(id: $0.id, $0.text, confidence: $0.confidence, frame: $0.frame) }, style), done)
+    }
+    /// 只复制选中的一段，看到什么就是什么。
+    func copy(only text: String) {
+        guard checkSource(), phase == .ready, !text.isEmpty else { return }
+        write(text) { _ in }
+    }
+    private func write(_ text: String, _ done: @escaping (Bool) -> Void) {
+        guard let clipboard = services.clipboard else { return done(false) }
+        let previous = copying
         problem = nil
         copying = track { [weak self] in
             await previous?.value

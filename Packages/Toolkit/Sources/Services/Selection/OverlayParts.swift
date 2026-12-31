@@ -272,8 +272,15 @@ final class ToolbarContainer: NSView {
         } else { nil }
         CATransaction.commit()
     }
-    /// 可用键盘停留的控件，按使用方摆放的次序。
-    var controls: [NSView] { subviews.flatMap(\.keyStops) }
+    /// 可用键盘停留的控件与能改字的文字框，按使用方摆放的次序。
+    var controls: [NSView] {
+        func stops(_ view: NSView) -> [NSView] {
+            if view.isHidden { return [] }
+            if let text = view as? NSTextView { return text.isEditable ? [text] : [] }
+            return view is NSControl ? view.keyStops : view.subviews.flatMap(stops)
+        }
+        return subviews.flatMap(stops)
+    }
     func setShown(_ isShown: Bool) {
         isHidden = !isShown
         guard isShown, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { alphaValue = 1; return }
