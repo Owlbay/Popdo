@@ -351,7 +351,8 @@ package struct ReadOnlyIndex: Sendable {
     private let folder: URL
     package let roots: [RootStatus]
 
-    private let excluded: [String]
+    /// 都是小写。`bases` 是现在看得到的根目录。
+    private let excluded: [String], bases: [String]
     package init(folder: URL, records: [RootRecord], excluding paths: [String]) throws {
         self.folder = folder
         excluded = paths.map { $0.lowercased() }
@@ -372,6 +373,7 @@ package struct ReadOnlyIndex: Sendable {
             return RootStatus(id: record.id, title: record.title, path: path, display: status, count: fact?.count ?? 0,
                               bytes: fact?.bytes ?? 0, checkedAt: fact?.checkedAt)
         }
+        bases = roots.compactMap { $0.display.hidesResults ? nil : $0.path?.lowercased() }
     }
 
     private var views: [RootView] {
@@ -383,17 +385,25 @@ package struct ReadOnlyIndex: Sendable {
 
     package func search(_ query: FileQuery, limit: Int) async throws -> (hits: [FileHit], truncated: Bool) {
         let reader = IndexReader(folder: folder, disk: SystemFileTree()), flag = StopFlag()
-        let found = try await withTaskCancellationHandler {
-            try await reader.find(query, limit: limit, in: views, by: flag)
+        return try await withTaskCancellationHandler {
+            var asked = limit
+            while true {
+                let found = try await reader.find(query, limit: asked, in: views, by: flag), hits = found.hits.filter { allows($0.path) }
+                // 排除了的旧行占掉了名额：多要一些再滤，不然排在后面、该给的就没了。
+                let isShort = found.counts.contains { category, count in !count.isExact && hits.count { FileQuery.category(of: $0.name, $0.kind) == category } < limit }
+                if !isShort { return (hits, found.counts.values.contains { !$0.isExact }) }
+                asked *= 4
+            }
         } onCancel: { flag.raise() }
-        return (found.hits.filter { allows($0.path) }, found.counts.values.contains { !$0.isExact })
     }
 
     /// 暂停或仍在核对的目录里可能还有旧行，排除路径对工具查询和读图立即生效。
+    /// 与索引同一个规矩：单独添加过的目录，它本身和它的上级不受规则约束。
     private func allows(_ path: String) -> Bool {
         guard !excluded.isEmpty else { return true }
+        func isInside(_ path: String, _ folder: String) -> Bool { path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/") }
         let name = path.lowercased()
-        return !excluded.contains { name == $0 || name.hasPrefix($0 + "/") }
+        return bases.contains { base in isInside(name, base) && !excluded.contains { isInside(name, $0) && !isInside(base, $0) } }
     }
 
     /// 逐级核对库里的实际名称。文件号在读取时与已经打开的文件描述符比对，不跟随链接。

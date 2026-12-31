@@ -59,6 +59,33 @@ import ToolkitTestSupport
         }
         #expect(last >= start.current && !seen.contains { $0.hasPrefix("/") })
     }
+    /// 规则刚改、或目录暂停着时，库里还有排除了的旧行。
+    @Test func 工具只读查询_排除的不占名额_单独添加过的照收() async throws {
+        let bench = IndexBench(), index = DirectoryIndex(context: bench.bench.capabilities.context(for: bench.owner, manifest: Holder.manifest))
+        for number in 0..<30 { try write("旧/报告\(number).txt") }
+        try write("旧/单独/报告甲.txt"); try write("旧/单独/不要/报告乙.txt"); try write("留着/名称长得多的一份报告.txt")
+        let (volume, relative) = try #require(SystemVolumes().locate(root))
+        func record(_ path: String) -> RootRecord { RootRecord(title: "临时", path: root + path, volume: volume.key, relative: relative + path) }
+        bench.settings.roots = [record("")]
+        index.apply(bench.settings)
+        #expect(await bench.until { index.isIdle && index.roots.first?.display == .current })
+        func names(_ tool: ReadOnlyIndex, _ limit: Int) async throws -> (Set<String>, Bool) {
+            let answer = try await tool.search(FileQuery(words: ["报告"]), limit: limit)
+            return (Set(answer.hits.map { String($0.path.dropFirst(root.count + 1)) }), answer.truncated)
+        }
+        let outer = try ReadOnlyIndex(folder: bench.folder, records: bench.settings.roots, excluding: [root + "/旧"])
+        #expect(try await names(outer, 5) == (["留着/名称长得多的一份报告.txt"], false))
+        #expect(try outer.fileID(at: root + "/旧/报告1.txt") == nil && outer.fileID(at: root + "/旧/单独/报告甲.txt") == nil && outer.fileID(at: root + "/留着/名称长得多的一份报告.txt") != nil)
+
+        // 自己添加的目录不受套着它的规则约束，它里面的照旧排除。
+        bench.settings.roots.append(record("/旧/单独"))
+        index.apply(bench.settings)
+        #expect(await bench.until { index.isIdle && index.roots.allSatisfy { $0.display == .current } })
+        let both = try ReadOnlyIndex(folder: bench.folder, records: bench.settings.roots, excluding: [root + "/旧", root + "/旧/单独/不要"])
+        #expect(try await names(both, 5) == (["留着/名称长得多的一份报告.txt", "旧/单独/报告甲.txt"], false))
+        #expect(try both.fileID(at: root + "/旧/单独/报告甲.txt") != nil && both.fileID(at: root + "/旧/单独/不要/报告乙.txt") == nil && both.fileID(at: root + "/旧/报告1.txt") == nil)
+        await index.shutdown()
+    }
     @Test func 真的文件系统上_新建改名移动删除都在两秒内可见_关着时的改动也补得上() async throws {
         let bench = IndexBench()
         var index = DirectoryIndex(context: bench.bench.capabilities.context(for: bench.owner, manifest: Holder.manifest))
