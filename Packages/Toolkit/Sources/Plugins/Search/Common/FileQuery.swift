@@ -43,7 +43,7 @@ public struct FileQuery: Sendable, Equatable {
         self.phrases = phrases; self.types = types; self.periods = periods; self.sizes = sizes; self.literals = literals
         self.category = onlyFolders ? .folders : category
     }
-    /// 只影响按名称搜索。两路都在截取前 200 项以前应用，不从索引删除，明确指定后缀时仍能找到。
+    /// 只影响按名称搜索，正文命中的日志照样列出。两路都在截取前 200 项以前应用，不从索引删除，明确指定后缀时仍能找到。
     fileprivate var omitted: Set<String> = []
     public mutating func hideGeneratedFiles() {
         guard !words.isEmpty, !onlyFolders, folders.isEmpty, extensions.isEmpty, types.isEmpty, place == nil else { return }
@@ -459,14 +459,22 @@ public struct FileMatcher: Sendable {
     public func level(_ name: String, _ key: NameKey, _ kind: FileHit.Kind, modified: Date?, size: Int64?, isHere: Bool, inContents: Bool = false) -> Int? {
         guard query.category.map({ $0 == FileQuery.category(of: name, kind) }) ?? true else { return nil }
         if isHere, let level = named(name) { return level }
-        guard passes(name, kind, modified: modified, size: size) else { return nil }
+        guard passes(name, kind, modified: modified, size: size, inContents: inContents) else { return nil }
+        // 平时隐藏的日志只因为正文才列出来，名称里也有这个词时照样排在后面。
+        if inContents, isOmitted(name, kind) { return accepts(key) ? 4 : nil }
         return level(key).map { max($0, best) } ?? (inContents && accepts(key) ? 4 : nil)
     }
     /// 名称就是用户写的那一整串，一个字不差：是第几个整串，就是第几级。
     public func named(_ name: String) -> Int? { query.literals.firstIndex(of: name) }
+    /// 是默认隐藏的临时文件、日志或编译产物。
+    private func isOmitted(_ name: String, _ kind: FileHit.Kind) -> Bool {
+        guard !query.omitted.isEmpty, kind == .file, let dot = name.lastIndex(of: ".") else { return false }
+        return query.omitted.contains(name[name.index(after: dot)...].lowercased())
+    }
     /// 只看种类、日期、大小。不知道日期、大小的算不符合。
-    public func passes(_ name: String, _ kind: FileHit.Kind, modified: Date?, size: Int64?) -> Bool {
-        if !query.omitted.isEmpty, kind == .file, let dot = name.lastIndex(of: "."), query.omitted.contains(name[name.index(after: dot)...].lowercased()) { return false }
+    /// - Parameter inContents: 是正文对上的。搜报错文字常常就是要找日志，这时不隐藏它。
+    public func passes(_ name: String, _ kind: FileHit.Kind, modified: Date?, size: Int64?, inContents: Bool = false) -> Bool {
+        if isOmitted(name, kind), !(inContents && name.lowercased().hasSuffix(".log")) { return false }
         if !query.types.isEmpty { guard let type = FileType.of(name, kind), query.types.contains(type) else { return false } }
         if !periods.isEmpty { guard let modified, periods.contains(where: { $0.contains(modified) }) else { return false } }
         if !query.sizes.isEmpty { guard kind == .file, let size, query.sizes.allSatisfy({ $0.accepts(size) }) else { return false } }

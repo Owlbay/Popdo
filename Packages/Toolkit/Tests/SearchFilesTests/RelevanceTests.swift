@@ -60,6 +60,19 @@ import ToolkitTestSupport
         #expect(try await bench.search("draft").items.count == 200)
     }
 
+    @Test func 正文命中的日志照样列出_排在名称命中后面_别的产物仍隐藏() async throws {
+        let names = ["timeout.log", "timeout.md"], texts = ["timeout.log", "server.log", "notes.md", "cache.tmp"]
+        bench.spotlight.set {
+            $0.names = [names.map { file(FilesBench.home + "/" + $0) }]
+            $0.contents = [texts.map { file(FilesBench.home + "/" + $0) }]
+        }
+        #expect(try await bench.search("timeout").titles == ["timeout.md"])
+        bench.settings.searchesContent = true
+        let found = try await bench.search("timeout")
+        #expect(found.titles.first == "timeout.md" && Set(found.titles) == ["timeout.md", "timeout.log", "server.log", "notes.md"])
+        #expect(found.items.dropFirst().allSatisfy { $0.level == 4 && $0.accessories.last == .tag("正文") })
+    }
+
     @Test func 固定的与从这里打开过的日志不隐藏() async throws {
         let pinned = FilesBench.home + "/build.log", opened = FilesBench.home + "/build-old.log"
         for path in [pinned, opened] { bench.disk.put(path) }
