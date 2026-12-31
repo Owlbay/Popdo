@@ -23,7 +23,7 @@ struct SidebarView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.sidebar)
         .overlay(alignment: .trailing) { Divider() }
-        .onExitCommand { _ = model.clearStep() }
+        .onExitCommand { if !model.clearStep() { model.leave() } }
         .onChange(of: model.listRequests) { isListFocused = true }
     }
 

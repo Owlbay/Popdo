@@ -29,8 +29,8 @@ import TranslateTestSupport
     func button(_ name: String) -> NSButton? { controls().lazy.compactMap { $0 as? NSButton }.first { $0.cell?.accessibilityLabel() == name } }
     func frame(_ view: NSView) -> CGRect { view.convert(view.bounds, to: self.view) }
     var words: [String] { controls().compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty } }
-    func press(_ code: UInt16, _ text: String, _ modifiers: NSEvent.ModifierFlags = []) {
-        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!
+    func press(_ code: UInt16, _ text: String, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: isRepeat, keyCode: code)!
         if modifiers.contains(.command) { _ = panel.performKeyEquivalent(with: event) } else { panel.sendEvent(event) }
     }
     var focus: String {
@@ -185,6 +185,17 @@ import TranslateTestSupport
         #expect(await eventually { desk.kit.clipboard.texts == ["译a"] })
         screen.press(53, "\u{1b}")
         #expect(screen.focus == "原文" && model.text == "a")
+    }
+    @Test("Esc 关窗：在按钮上先回原文，组词时归输入法，按住不放不算") func escape() async throws {
+        var closed = 0
+        let desk = Desk(), model = await desk.done(), screen = Screen(desk, model) { closed += 1 }, text = screen.view.source.text
+        screen.press(48, "\t"); try #require(screen.focus != "原文")
+        screen.press(53, "\u{1b}"); #expect(screen.focus == "原文" && closed == 0)
+        screen.press(53, "\u{1b}", isRepeat: true); #expect(closed == 0)
+        text.setMarkedText("ding", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        screen.press(53, "\u{1b}"); #expect(closed == 0)
+        text.unmarkText()
+        screen.press(53, "\u{1b}"); #expect(closed == 1 && screen.controller.window == nil)
     }
     @Test("失败时译文一侧写原因和出路，按钮能点") func failure() async throws {
         let desk = Desk(), (model, run) = try await desk.sending(), screen = Screen(desk, model)

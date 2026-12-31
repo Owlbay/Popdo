@@ -153,11 +153,16 @@ final class ReviewWindow: NSWindow {
         let at = stops.firstIndex { $0 === window.firstResponder } ?? (by > 0 ? -1 : 0)
         window.makeFirstResponder(stops[(at + by + stops.count) % stops.count])
     }
-    /// 系统没开「键盘导航」时也能只用键盘：Tab 在行与各按钮之间轮转，空格、回车执行。返回是否已处理。
+    /// 系统没开「键盘导航」时也能只用键盘：Tab 在行与各按钮之间轮转，空格、回车执行，Esc 关窗。返回是否已处理。
     func handleFocus(_ event: NSEvent) -> Bool {
         // 焦点在行上、按钮上还是正在改字都一样，先退出缩小范围。系统不会从这些地方送来 cancelOperation。
         if event.keyCode == 53, model.isCropping { model.isCropping = false; return true }
         guard event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return false }
+        // 正在改字时 Esc 归那一行（回到改之前）和输入法；其余地方没有可退的了，就关窗。按住不放的重复 Esc 不算。
+        if event.keyCode == 53, (window.firstResponder as? NSText)?.isFieldEditor != true {
+            if window.attachedSheet == nil, !event.isARepeat { window.close() }
+            return true
+        }
         // 有焦点的按钮停用或撤走后，焦点落在窗口上，按键就没人接。
         guard focused != nil || window.firstResponder === window else { return false }
         switch event.keyCode {

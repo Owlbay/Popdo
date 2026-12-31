@@ -9,15 +9,15 @@ import ToolkitTestSupport
 
 /// 窗口建好但从不显示，按键直接交给它。
 @MainActor @Suite(.serialized) struct 校对窗口 {
-    private func open(_ desk: Desk) async throws -> ReviewController {
-        let model = try await desk.review(), controller = ReviewController(model, cascade: 0) {}
+    private func open(_ desk: Desk, onClose: @escaping () -> Void = {}) async throws -> ReviewController {
+        let model = try await desk.review(), controller = ReviewController(model, cascade: 0, onClose: onClose)
         controller.announce = { _ in }
         controller.window.contentView?.layoutSubtreeIfNeeded()
         return controller
     }
-    private func press(_ controller: ReviewController, _ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) {
+    private func press(_ controller: ReviewController, _ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = [], isRepeat: Bool = false) {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: controller.window.windowNumber, context: nil,
-                                     characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+                                     characters: characters, charactersIgnoringModifiers: characters, isARepeat: isRepeat, keyCode: code)!
         if flags.contains(.command) { _ = controller.window.performKeyEquivalent(with: event) } else { controller.window.sendEvent(event) }
     }
     private func buttons(_ view: NSView) -> [NSButton] { (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons) }
@@ -76,6 +76,17 @@ import ToolkitTestSupport
         #expect(model.rows[0].text == "onex")
         press(controller, 53, "\u{1b}")
         #expect(model.rows[0].text == "one" && controller.window.firstResponder === controller.body.table)
+    }
+    @Test func 没有可退的了_按Esc关窗_在行上_按钮上都行_按住不放不算() async throws {
+        for isOnButton in [false, true] {
+            var closed = 0
+            let controller = try await open(Desk()) { closed += 1 }, window = controller.window
+            press(controller, 36, "\r"); try #require(controller.body.table.editing != nil)
+            press(controller, 53, "\u{1b}"); #expect(closed == 0 && window.firstResponder === controller.body.table)   // 先退出改字
+            if isOnButton { window.makeFirstResponder(try #require(controller.topBar.stops.first)) }
+            press(controller, 53, "\u{1b}", isRepeat: true); #expect(closed == 0)
+            press(controller, 53, "\u{1b}"); #expect(closed == 1)
+        }
     }
     @Test func Tab走完各行到按钮_一圈回来_空格按下按钮() async throws {
         let controller = try await open(Desk()), window = controller.window, table = controller.body.table

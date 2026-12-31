@@ -86,7 +86,7 @@ final class PanelWindow: NSWindow {
     func translate() { model.translate() }
     private var focused: NSControl? { panel.firstResponder as? NSControl }
     private func placeRing() { ring.move(to: focused) }
-    /// Tab 在原文与各按钮之间轮转，空格、回车执行，Esc 回原文。返回是否已处理。
+    /// Tab 在原文与各按钮之间轮转，空格、回车执行，Esc 先回原文、再关窗。返回是否已处理。
     func handleFocus(_ event: NSEvent) -> Bool {
         // 有焦点的按钮撤走后，焦点落在窗口上，按键就没人接。
         if panel.firstResponder === panel { view.focusSource() }
@@ -99,7 +99,10 @@ final class PanelWindow: NSWindow {
         case 49, 36, 76:
             guard let focused else { return false }
             if !event.isARepeat { focused.sendAction(focused.action, to: focused.target) }
-        case 53 where focused != nil: view.focusSource()
+        case 53:
+            // 按住不放的重复 Esc 不算，免得从按钮上一路退到关窗。
+            if panel.attachedSheet != nil || event.isARepeat { return true }
+            if focused != nil { view.focusSource() } else { close() }
         default: return false
         }
         return true
