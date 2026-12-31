@@ -183,7 +183,8 @@ private func image(_ result: Task<Result<Content, ActionError>, Never>) async th
         #expect(editor.command("Z", [.command, .shift]) && editor.canvas.document.marks.count == 1)
         #expect(editor.command("c"))
         #expect(await eventually { editor.canvas.notice?.text == "已复制" })
-        #expect(spot.clipboard.writes == [.image] && spot.clipboard.image?.width == 400 && editor.plates.count == 3 && !editor.isClosed)
+        #expect(await eventually { editor.plates.count == 3 })                     // 浮条比提示晚一拍出现
+        #expect(spot.clipboard.writes == [.image] && spot.clipboard.image?.width == 400 && !editor.isClosed)
         #expect(!editor.command("s") && !editor.command("o") && !editor.command("0"))
         spot.clipboard.error = .failed(.clipboard, "写不进去")
         editor.command("c"); editor.done()                                        // 没复制成就留下，看得到原因

@@ -42,7 +42,9 @@ extension 画布窗口 {
 
         // MARK: 安全
         @Test func 复制_保存_交接出去的图都读不出账号_也不带底图引用() async throws {
-            #expect(try await read(Self.form()).contains(Self.account))                        // 原图确实认得出来
+            // CI 的虚拟机跑不了系统的文字识别；那里只看像素，本机两样都看。
+            let canRead = ProcessInfo.processInfo.environment["CI"] == nil
+            if canRead { #expect(try await read(Self.form()).contains(Self.account)) }          // 原图确实认得出来
             var handed: CGImage?, holders: Set<String> = []
             Receiver.script.perform = { call, _ throws(ActionError) in
                 if case .image(let ref) = call.input { handed = try ref.cgImage(); holders = Set(self.bench.ledger.entries().flatMap(\.holders).map { "\($0.component)" }) }
@@ -55,9 +57,11 @@ extension 画布窗口 {
             for image in [bench.clipboard.image, bench.files.saved.first, handed] {
                 let image = try #require(image)
                 #expect(image.width == 800 && image !== original)
-                let text = try await read(image)
-                #expect(text.contains("Login") && !text.contains("zhang") && !text.contains("example"))
-                for (x, y) in [(60, 60), (300, 100), (699, 139)] { #expect(TestImage.pixel(image, x, y) == [0, 0, 0, 255]) }
+                if canRead {
+                    let text = try await read(image)
+                    #expect(text.contains("Login") && !text.contains("zhang") && !text.contains("example"))
+                }
+                #expect(TestImage.colors(image, in: Self.box) == [[0, 0, 0]])                   // 盖住的地方一个像素都没漏
             }
             #expect(!holders.isEmpty)
             try await studio.close()
@@ -329,6 +333,7 @@ extension 画布窗口 {
         /// 收起的次序、拉宽拉窄在 EditorOffscreenTests；这里走真实的装配，并真的显示一次。
         @Test func 刚打开时按钮全在外面_更多里只剩复制并关闭与换图片() async throws {
             let editor = try await studio.open(), all = ["选择", "画笔", "荧光笔", "马赛克", "遮挡", "箭头", "直线", "矩形", "椭圆", "文字", "编号", "水印", "裁剪", "测量", "聚光", "高斯模糊", "用「照片」清理", "智能抠图", "移除水印", "撤销", "重做", "收图", "OCR", "保存", "更多", "复制"]
+            resize(editor, editor.bar.fullWidth)                                                // 屏幕比顶栏窄时，系统显示窗口会把它压到屏幕宽
             #expect(editor.topButtons == all)
             #expect(editor.menu() == ["复制并关闭", "-", "选图片…", "打开剪贴板图片"])
             #expect(editor.window.contentMinSize.width == 600 && editor.window.title == "图片 1" && editor.window.titleVisibility == .hidden)
@@ -375,9 +380,10 @@ extension 画布窗口 {
         /// 焦点落到窗口上的话，单字母、方向键、⌫、回车都没人接。
         @Test(arguments: ["裁剪", "取消", "取消时按 Esc", "改用遮挡"]) func 键盘用过样式条上的按钮_焦点回到画布(_ step: String) async throws {
             let editor = try await studio.open(picture(400, 300), tool: step == "改用遮挡" ? .mosaic : .crop), name = step == "取消时按 Esc" ? "取消" : step
-            #expect(await eventually { editor.window.contentView?.layoutSubtreeIfNeeded(); return editor.button(name) != nil })
-            #expect(editor.window.makeFirstResponder(editor.button(name)) && editor.window.firstResponder === editor.button(name))
-            if step == name { try editor.tap(name) } else { editor.window.cancelOperation(nil) }
+            #expect(await eventually { editor.window.contentView?.layoutSubtreeIfNeeded(); return editor.plateButton(name) != nil })
+            let button = try #require(editor.plateButton(name))
+            #expect(editor.window.makeFirstResponder(button) && editor.window.firstResponder === button)
+            if step == name { editor.tap(button) } else { editor.window.cancelOperation(nil) }
             #expect(await eventually { editor.window.firstResponder === editor.view })
             #expect(!editor.canvas.isCropping && !editor.isClosed)
             editor.press("p"); #expect(editor.canvas.tool == .pen)
@@ -584,10 +590,9 @@ extension 画布窗口 {
             try await studio.close()
         }
         @Test func 每个工具都能从截图选区直接进入_选好即可画() async throws {
-            for tool in (Tool.primary + Tool.more) where tool != .select {
-                #expect(try await studio.open(tool: tool).canvas.tool == tool)
-            }
-            #expect(studio.editors.count == 12)
+            let tools = (Tool.primary + Tool.more).filter { $0 != .select }
+            for tool in tools { #expect(try await studio.open(tool: tool).canvas.tool == tool) }
+            #expect(studio.editors.count == tools.count)
             try await studio.close()
         }
 
@@ -652,7 +657,10 @@ extension EditorController {
     fileprivate var topButtons: [String] { bar.buttons }
     fileprivate func menu() -> [String] { bar.menu().items.map { $0.isSeparatorItem ? "-" : $0.title } }
     fileprivate func button(_ name: String) -> NSButton? { window.contentView!.all(FloatingBarButton.self).first { $0.cell?.accessibilityLabel() == name } }
+    /// 只找浮在画布上的。「裁剪」在顶栏上还有一个同名的工具。
+    fileprivate func plateButton(_ name: String) -> NSButton? { stage.all(FloatingBarButton.self).first { $0.cell?.accessibilityLabel() == name } }
     fileprivate func enabled(_ name: String) -> Bool { button(name)?.isEnabled == true }
     /// 不用 `performClick`：它要等一会儿才弹起，这里的按钮点完就随提示撤走，会让测试进程的主循环提前结束，后面的用例悄悄不跑。
-    fileprivate func tap(_ name: String) throws { let button = try #require(button(name)); button.sendAction(button.action, to: button.target) }
+    fileprivate func tap(_ name: String) throws { tap(try #require(button(name))) }
+    fileprivate func tap(_ button: NSButton) { button.sendAction(button.action, to: button.target) }
 }

@@ -43,13 +43,16 @@ import ToolkitTestSupport
         #expect(TestImage.colors(stamped, in: left).contains([255, 255, 255]) == isOutlined)   // 红字外面一圈白
     }
     /// 一次画完的预览与导出一样。按脏区一块一块地画时，块与块之间也接得上；描边在块的边上只差系统取整的 1 级。
-    @Test(arguments: [Watermark.Arrangement.tiled, .single], [nil, CGRect(x: 30, y: 20, width: 301, height: 201)]) func 预览与导出逐像素相同_尺寸不变(_ arrangement: Watermark.Arrangement, _ crop: CGRect?) async throws {
+    /// `density` 是一个图像像素画成几个屏幕像素：1 是普通屏上的 100%，2 是高分屏上的。由测试定，不跟着运行的机器走。
+    @Test(arguments: [(Watermark.Arrangement.tiled, 1), (.tiled, 2), (.single, 1), (.single, 2)] as [(Watermark.Arrangement, CGFloat)], [nil, CGRect(x: 30, y: 20, width: 301, height: 201)])
+    func 预览与导出逐像素相同_尺寸不变(_ look: (arrangement: Watermark.Arrangement, density: CGFloat), _ crop: CGRect?) async throws {
         let desk = try Desk(.select)
         desk.canvas.change {
             $0.marks = [Mark(shape: .rectangle(CGRect(x: 60, y: 50, width: 240, height: 150)), ink: .green, size: 12), Mark(shape: .redaction(CGRect(x: 150, y: 90, width: 60, height: 40)), ink: .black)]
             $0.crop = crop
-            $0.watermark = Watermark(text: "Draft 草稿 🐱", size: 24, arrangement: arrangement, ink: .yellow, isOutlined: true)
+            $0.watermark = Watermark(text: "Draft 草稿 🐱", size: 24, arrangement: look.arrangement, ink: .yellow, isOutlined: true)
         }
+        desk.editor.scroll.magnification = look.density / desk.window.backingScaleFactor   // 裁剪会重新适合窗口，所以放在后面
         let area = desk.canvas.area, made = try Composer.make(desk.canvas.document, base: desk.canvas.backdrop.base, owner: ledger.host)
         defer { made.release() }
         #expect(area == crop ?? CGRect(x: 0, y: 0, width: 400, height: 300) && CGFloat(made.width) == area.width && CGFloat(made.height) == area.height)

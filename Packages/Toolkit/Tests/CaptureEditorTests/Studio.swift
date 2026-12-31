@@ -39,7 +39,9 @@ final class Receiver: ScriptedComponent {
     init() {
         _ = NSApplication.shared
         Receiver.script = Script()
-        bench = Bench(EditorComponent.self, Receiver.self)
+        // 与正式的一样等 3 秒；测试默认的 200 毫秒，忙的机器上不够收尾。
+        bench = Bench([PluginManifest(id: "test", title: "test", components: [EditorComponent.manifest, Receiver.manifest])],
+                      types: [EditorComponent.self, Receiver.self], grace: .seconds(3))
     }
     /// 换成慢剪贴板。要在打开第一扇画布之前调用。
     func slowClipboard() -> Gate {
