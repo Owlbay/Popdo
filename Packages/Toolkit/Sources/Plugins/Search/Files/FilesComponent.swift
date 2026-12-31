@@ -675,7 +675,8 @@ public final class FilesComponent: SearchProviding, FileIndexHolder {
         let matcher = FileMatcher(run.query), place = run.level?.contents.path, known = run.known.filter { item in place.map { FilePlaces.contains(item.path, in: $0) } ?? true }, mounts = files.mounts().map(\.path), byText = run.placedByText
         let named = await lane.run(nil) { [keys] in known.filter { byText.contains($0.path) || matcher.level(keys.key(($0.path as NSString).lastPathComponent)) != nil } } ?? []
         guard isWanted(run) else { return }
-        func filter(inContents: Bool) -> FileFilter { FileFilter(query: run.query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: place, inContents: inContents) }
+        let query = run.query.showingGenerated
+        func filter(inContents: Bool) -> FileFilter { FileFilter(query: query, places: run.places, excludes: ExcludeFilter(run.settings.excludes, off: run.settings.offCacheGroups), disk: disk, place: place, inContents: inContents) }
         let filters = (name: filter(inContents: false), text: filter(inContents: true))
         let disks = Dictionary(grouping: reachable(named)) { item in mounts.filter { FilePlaces.contains(item.path, in: $0) }.max { $0.count < $1.count } ?? "/" }
         // 只是补上名额以外的，盘不答复时不能让这次查询一直答不完：等一小会儿就先算答完，答了再补。

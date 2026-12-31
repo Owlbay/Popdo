@@ -54,6 +54,8 @@ public struct FileQuery: Sendable, Equatable {
             else { omitted.remove(text) }
         }
     }
+    /// 同样的条件，不隐藏那些文件：用户固定的、从这里打开过的照样要找得到。
+    public var showingGenerated: FileQuery { var query = self; query.omitted = []; return query }
 
     /// 有没有后缀、种类、日期、大小。
     public var hasFilters: Bool { !extensions.isEmpty || !types.isEmpty || !periods.isEmpty || !sizes.isEmpty }

@@ -59,4 +59,14 @@ import ToolkitTestSupport
         bench.settings.hidesGenerated = false
         #expect(try await bench.search("draft").items.count == 200)
     }
+
+    @Test func 固定的与从这里打开过的日志不隐藏() async throws {
+        let pinned = FilesBench.home + "/build.log", opened = FilesBench.home + "/build-old.log"
+        for path in [pinned, opened] { bench.disk.put(path) }
+        supply(["build.log", "build-old.log", "build-other.log", "build.md"])
+        #expect(try await bench.search("build").titles == ["build.md"])
+        bench.settings.pins = [PinnedFile(place: SavedPlace(VolumeSpot(volume: "boot", relative: String(pinned.dropFirst())), path: pinned), isFolder: false)]
+        bench.settings.opens.add(opened, id: "file")
+        #expect(try await bench.search("build").titles == ["build.log", "build.md", "build-old.log"])
+    }
 }
