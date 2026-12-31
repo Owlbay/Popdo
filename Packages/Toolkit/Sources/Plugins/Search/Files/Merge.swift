@@ -239,9 +239,10 @@ struct FileMerge: Sendable {
             && relevance?.word?.match(hit.name, level: 3) == .fragment
     }
     /// 面板显示时才收起，保留完整候选供用户展开。只有词中命中时仍全部显示。
+    /// - Returns: 名额以外的也在内，不然条数会把它们算进去。
     func fragments(in visible: [FileHit]) -> Set<String> {
         guard relevance?.word?.short == true, visible.contains(where: { $0.level <= 2 }) else { return [] }
-        return Set(visible.compactMap { isFragment($0) ? $0.path : nil })
+        return Set(hits.values.compactMap { isFragment($0) ? $0.path : nil })
     }
     var paths: Set<String> { Set(hits.keys) }
     var count: Int { hits.count }

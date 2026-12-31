@@ -69,4 +69,14 @@ import ToolkitTestSupport
         bench.settings.opens.add(opened, id: "file")
         #expect(try await bench.search("build").titles == ["build.log", "build.md", "build-old.log"])
     }
+
+    @Test func 收起的词中命中超过名额时也不算进条数() async throws {
+        try bench.addRoots()
+        let hits = (0..<150).map { FileHit(path: "\(FilesBench.work)/capital-\($0).md", kind: .file, level: 3, root: bench.workID) }
+        bench.index.answer = { _ in IndexAnswer(hits: hits) }
+        supply(["api.md"] + (0..<150).map { "Other/capital-\($0).md" })
+        let found = try await bench.search("api", scope: [.files, .folders])
+        #expect(found.titles == ["api.md"])
+        #expect(found.last?.counts[.files] == SearchCount(value: 1, isExact: true))
+    }
 }
