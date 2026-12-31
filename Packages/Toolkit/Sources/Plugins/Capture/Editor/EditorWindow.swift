@@ -12,7 +12,7 @@ final class EditorWindow: NSWindow {
     weak var controller: EditorController?
     @objc func undo(_ sender: Any?) { controller?.undo() }
     @objc func redo(_ sender: Any?) { controller?.redo() }
-    @objc func copy(_ sender: Any?) { controller?.copyImage() }
+    @objc func copy(_ sender: Any?) { controller?.copyAndClose() }
     override func cancelOperation(_ sender: Any?) { controller?.escape(isRepeat: NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.isARepeat == true) }
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
@@ -25,7 +25,10 @@ final class EditorWindow: NSWindow {
     /// 主菜单里没有的几个组合键。
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
-        guard let controller, attachedSheet == nil, event.modifierFlags.intersection([.command, .option, .control]) == .command else { return false }
+        guard let controller, attachedSheet == nil else { return false }
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control])
+        if modifiers == [.command, .option], event.charactersIgnoringModifiers == "c" { controller.copyImage(); return true }
+        guard modifiers == .command else { return false }
         switch event.charactersIgnoringModifiers {
         case "s": controller.save()
         case "o": controller.pickImage()
@@ -61,6 +64,8 @@ final class EditorWindow: NSWindow {
     /// 选一个图片文件，nil 即取消。贴在窗口上打开；测试据此直接给出位置。
     lazy var chooseFile: () async -> URL? = { [weak self] in await self?.showOpenPanel() }
     private var copying: (task: Task<Bool, Never>, document: Document)?
+    /// 复制成功就关窗的那一次，还没轮到处理。
+    private var leavingCopy: (task: Task<Bool, Never>, document: Document)?
     /// 正在交接。`accepted` 在对方受理（或没有成功）时结束；整个任务则要等对方做完，可能很久。
     private var delivering: (task: Task<Void, Never>, accepted: AsyncStream<Never>)?
     /// 上一次交接没有成功，不含用户自己取消的。
@@ -236,12 +241,18 @@ final class EditorWindow: NSWindow {
         copying = (task, document)
         return task
     }
+    /// 复制成功就关窗，不问要不要保存：图已经在剪贴板里。
     func copyAndClose() {
-        guard closing == nil, !canvas.isCropping else { return }
-        let copy = startCopy(), document = canvas.document
+        guard !canvas.isCropping else { return }
+        leavingCopy = (startCopy(), canvas.document)
+        guard closing == nil else { return }
         closing = Task {
-            // 复制失败，或等待期间又画了东西，就留在画布上。
-            if await copy.value, await settleWork(), canvas.document == document { close() }
+            // 等待期间改过又按了一次，以后来的那次为准。
+            while let (copy, document) = leavingCopy {
+                leavingCopy = nil
+                // 复制失败，或等待期间又画了东西，就留在画布上。
+                if await copy.value, await settleWork(), canvas.document == document { close() }
+            }
             closing = nil
         }
     }

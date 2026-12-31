@@ -445,6 +445,16 @@
         }
       }
     },
+    "复制并继续编辑" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "Copy and Keep Editing"
+          }
+        }
+      }
+    },
     "大" : {
       "localizations" : {
         "en" : {

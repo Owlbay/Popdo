@@ -21,6 +21,7 @@ public final class EditorComponent: Component {
             .fixedKey("capture.editor.key.save", tr("保存"), in: .canvas, KeyCombo(1, .command)),
             .fixedKey("capture.editor.key.pickImage", tr("选图片"), in: .canvas, KeyCombo(31, .command), isListed: false),
             .fixedKey("capture.editor.key.copyAndClose", tr("复制并关闭"), in: .canvas, KeyCombo(36, .command), isListed: false),
+            .fixedKey("capture.editor.key.copyAndContinue", tr("复制并继续编辑"), in: .canvas, KeyCombo(8, [.command, .option]), isListed: false),
             .fixedKey("capture.editor.key.delete", tr("删除选中的标注"), in: .canvas, KeyCombo(51), isListed: false),
             .fixedKey("capture.editor.key.crop", tr("确认裁剪，或修改选中的文字"), in: .canvas, KeyCombo(36), isListed: false),
             .fixedKey("capture.editor.key.escape", tr("退出当前一步，或关闭"), in: .canvas, KeyCombo(53), isListed: false),
