@@ -20,6 +20,14 @@ import ToolkitTestSupport
         await bench.index.shutdown()
     }
 
+    @Test func 名称完全相同时_截断留下层级浅的_与合并后的次序一致() async throws {
+        world.make(work + "/Plan.md"); world.make(work + "/旧/归档/Plan.md")   // 后建的较新
+        bench.add(work)
+        #expect(await bench.settled())
+        #expect(try await bench.query("plan", limit: 1).hits.map(\.path) == [work + "/Plan.md"])
+        await bench.index.shutdown()
+    }
+
     @Test func 名称过滤在名额用满前生效_指定后缀可以找回() async throws {
         for path in ["build-A/Plan.log", "build-B/Plan.o", "build-C/Plan.swiftmodule", "Plan-notes.md"] {
             world.make(work + "/" + path)
